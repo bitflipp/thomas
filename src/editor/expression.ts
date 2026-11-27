@@ -1,4 +1,4 @@
-// Editing the expression of heads (`NotePitch.vel`, `shift`, `gate`): setting, nudging and ramping velocities, shifting
+// Editing the expression of heads (`NotePitch.vel`, `strokeVels`, `shift`, `gate`): setting, nudging and ramping velocities, shifting
 // attacks, rolling chords, resetting. Pure `Score -> Score` functions like the commands in commands.ts. What a head
 // sounds like (its velocity from the dynamics, the onset a notated arpeggio gives it) is read from the playback sequence,
 // so these functions build one (`headInfos`) unless the caller passes the one it has.
@@ -39,11 +39,17 @@ export interface HeadInfo {
   written?: Pitch;
   /** The first sounding note of the head (a tremolo or trill has many). */
   note: Note;
+  /** The absolute ticks the sounding notes of the head start at, in order (one for a head that sounds once). */
+  starts: number[];
+  /** Whether the head is in a two-note tremolo, whose strokes can each have a velocity (`strokeVels`). */
+  tremolo: boolean;
   /** The absolute tick the event starts at in the notation. */
   at: number;
   /** How many sounding notes the head makes (more than one for a tremolo, a trill or an ornament). */
   strokes: number;
   vel: number;
+  /** The velocities set for the strokes of a tremolo head after the first, if they differ. */
+  strokeVels?: number[];
   /** The attack displacement in milliseconds (0 when unset). */
   shift: number;
   /** The factor on the sounding length (1 when unset). */
@@ -54,6 +60,8 @@ export interface HeadInfo {
 /** The values a command sets on a head; `null` takes the value off the head (back to what the notation gives). */
 export interface HeadValues {
   vel?: number | null;
+  /** The strokes of a tremolo head after the first (`NotePitch.strokeVels`); setting `vel` without them makes the strokes even. */
+  strokeVels?: number[] | null;
   shift?: number | null;
   gate?: number | null;
 }
@@ -86,6 +94,7 @@ export function selectedHeads(score: Score, refs: readonly Ref[]): HeadRef[] {
 /** What every head of the score sounds like, in score order of its first note. Pass the playback sequence of `score` if it is at hand. */
 export function headInfos(score: Score, seq: Sequence = buildSequence(score)): HeadInfo[] {
   const first = new Map<string, Note>();
+  const starts = new Map<string, number[]>();
   const strokes = new Map<string, number>();
   for (const n of seq.notes) {
     if (!n.head) continue;
@@ -93,6 +102,7 @@ export function headInfos(score: Score, seq: Sequence = buildSequence(score)): H
     strokes.set(k, (strokes.get(k) ?? 0) + 1);
     const old = first.get(k);
     if (!old || n.start < old.start) first.set(k, n);
+    starts.set(k, [...(starts.get(k) ?? []), n.start]);
   }
   const out: HeadInfo[] = [];
   const voices = new Map<string, ReturnType<typeof flattenVoice>>();
@@ -114,9 +124,12 @@ export function headInfos(score: Score, seq: Sequence = buildSequence(score)): H
       midi: note.midi,
       ...(pitchMidi(np.pitch) === note.midi ? { written: np.pitch } : {}),
       note,
+      starts: (starts.get(key) ?? [note.start]).sort((a, b) => a - b),
+      tremolo: !!te.tremolo,
       at: (seq.measureStart[h.mi] ?? 0) + te.start,
       strokes: strokes.get(key) ?? 1,
       vel: note.vel,
+      ...(np.strokeVels ? { strokeVels: [...np.strokeVels] } : {}),
       shift: np.shift ?? 0,
       gate: np.gate ?? 1,
       has: { vel: np.vel !== undefined, shift: np.shift !== undefined, gate: np.gate !== undefined },
@@ -160,6 +173,12 @@ export function setHeadValues(score: Score, entries: readonly { head: HeadRef; v
       if (values.vel !== undefined) {
         if (values.vel === null) delete np.vel;
         else np.vel = clampVel(values.vel);
+        if (values.strokeVels === undefined) delete np.strokeVels;
+      }
+      if (values.strokeVels !== undefined) {
+        const rest = (values.strokeVels ?? []).map(clampVel);
+        if (np.vel === undefined || rest.every((v) => v === np.vel)) delete np.strokeVels;
+        else np.strokeVels = rest;
       }
       if (values.shift !== undefined) {
         const s = values.shift === null ? 0 : clampShift(values.shift);
@@ -207,6 +226,7 @@ export function resetExpression(
 ): Score {
   const values: HeadValues = {};
   for (const w of which) values[w] = null;
+  if (values.vel === null) values.strokeVels = null;
   return setHeadValues(
     score,
     heads.map((head) => ({ head, values })),
@@ -217,7 +237,10 @@ export function resetExpression(
 export function nudgeVelocity(score: Score, heads: readonly HeadRef[], delta: number, seq?: Sequence): Score {
   return setHeadValues(
     score,
-    infosOf(score, heads, seq).map((i) => ({ head: i.head, values: { vel: i.vel + delta } })),
+    infosOf(score, heads, seq).map((i) => ({
+      head: i.head,
+      values: { vel: i.vel + delta, ...(i.strokeVels ? { strokeVels: i.strokeVels.map((v) => v + delta) } : {}) },
+    })),
   );
 }
 
@@ -241,7 +264,7 @@ export type RampShape = keyof typeof RAMP_SHAPES;
 
 /**
  * Gives `heads` velocities along a ramp from `from` (at the earliest attack) to `to` (at the latest), shaped by `shape`.
- * Heads that start together get the same value.
+ * Heads that start together get the same value. Each stroke of a tremolo head gets the value at its own attack.
  */
 export function rampVelocity(
   score: Score,
@@ -253,15 +276,18 @@ export function rampVelocity(
 ): Score {
   const infos = infosOf(score, heads, seq);
   if (!infos.length) throw new EditError('Select the notes to shape');
+  // The attacks a head's values go to: each stroke of a tremolo (the last one is after the start of the other note of the pair).
+  const attacks = (i: HeadInfo) => (i.tremolo && i.starts.length > 1 ? i.starts : [i.at]);
   const t0 = Math.min(...infos.map((i) => i.at));
-  const t1 = Math.max(...infos.map((i) => i.at));
+  const t1 = Math.max(...infos.flatMap(attacks));
   const ease = RAMP_SHAPES[shape];
+  const at = (t: number) => from + (to - from) * ease(t1 > t0 ? (t - t0) / (t1 - t0) : 0);
   return setHeadValues(
     score,
-    infos.map((i) => ({
-      head: i.head,
-      values: { vel: from + (to - from) * ease(t1 > t0 ? (i.at - t0) / (t1 - t0) : 0) },
-    })),
+    infos.map((i) => {
+      const [first, ...rest] = attacks(i).map(at);
+      return { head: i.head, values: rest.length ? { vel: first, strokeVels: rest } : { vel: first } };
+    }),
   );
 }
 

@@ -113,12 +113,13 @@ A head (one pitch of a note or chord) may carry expression in braces, directly a
 
 | Key | Meaning |
 |---|---|
-| `v=` | MIDI velocity, an integer from 1 to 127. Without it the velocity follows the dynamics and hairpins |
+| `v=` | MIDI velocity, an integer from 1 to 127. Without it the velocity follows the dynamics and hairpins. In a two-note tremolo `v=30/38/46/54` gives each stroke of the head its own velocity, in order (only the first counts outside a tremolo); when the head has another number of strokes, the list is stretched over them |
 | `s=` | Displacement of the attack in milliseconds, negative for earlier (at most 2000 either way). It is applied after the tempo map, so it does not change with the tempo; a notated arpeggio (`\arp`) keeps its roll and the shift is added to it. An attack cannot move before the start of the piece, and a note keeps at least 10 ms. Grace notes are not shifted |
 | `g=` | Gate, a factor from above 0 to 4 on the sounding length that the notation gives (`g=0.5` of a staccato note is half of the staccato length), counted from the played attack to the written end. Above 1 the note is held longer, but ends 1 ms before a new attack of the same key |
 
 Only the first head of a tied chain counts (the tied heads after it are one sounding note); a tied head ignores `g`. In a
-tremolo, `v` and `s` apply to every stroke of the head and `g` is not used. A trill or ornament plays all its notes with the
+tremolo, `v` (unless it lists the strokes) and `s` apply to every stroke of the head and `g` is not used; without `v` each stroke follows the
+dynamics and hairpins at its own time. A trill or ornament plays all its notes with the
 velocity, shift and gate of its head.
 
 The statements between the staves and the first measure give the performance of the whole piece, in positions `m<N>@<quarters>`

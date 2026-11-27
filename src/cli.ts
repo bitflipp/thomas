@@ -100,7 +100,9 @@ try {
     console.log(
       `${r.matched} of ${r.notes} notes matched (${pct}%), ${r.heads} heads in the score, ${r.headsWithoutNote} without a note${r.headsCopied ? `, ${r.headsCopied} unison heads copied from the one at the same instant` : ''}`,
     );
-    console.log(`velocities: ${r.velocities}, shifts: ${r.shifts}, gates: ${r.gates}`);
+    console.log(
+      `velocities: ${r.velocities}${r.strokeVelocities ? ` (${r.strokeVelocities} tremolo heads stroke by stroke)` : ''}, shifts: ${r.shifts}, gates: ${r.gates}`,
+    );
     console.log(
       `tempo curve: ${r.tempoPoints} points, sustain: ${r.sustainPoints} points, una corda: ${r.softRegions} regions`,
     );

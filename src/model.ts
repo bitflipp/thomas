@@ -41,6 +41,11 @@ export interface NotePitch {
   acc?: AccOverride;
   /** The MIDI velocity (1 to 127) of this head; absent: it follows the dynamics. Only the first head of a tie chain counts. */
   vel?: number;
+  /**
+   * In a two-note tremolo, the velocities of the strokes of this head after the first (which has `vel`), in order. Needs `vel`;
+   * ignored outside a tremolo. When the head has another number of strokes (its length changed), the list is stretched over them.
+   */
+  strokeVels?: number[];
   /** The displacement of the attack in milliseconds (negative: earlier), applied after the tempo map; absent: none. Only the first head of a tie chain counts. */
   shift?: number;
   /** The factor on the sounding length that the notation gives (1: as written, below 1: shorter), counted from the played attack; absent: 1. Ignored on a tied head. */
@@ -698,13 +703,22 @@ function performanceProblems(score: Score, perf: Performance): string[] {
   return errs;
 }
 
-/** Problems with the expression of the heads of an event (`vel`, `shift`, `gate`). */
+/** Problems with the expression of the heads of an event (`vel`, `strokeVels`, `shift`, `gate`). */
 function expressionProblems(ev: Event, at: string): string[] {
   const errs: string[] = [];
   if (ev.kind !== 'note') return errs;
   for (const np of ev.pitches) {
     if (np.vel !== undefined && !(Number.isInteger(np.vel) && np.vel >= 1 && np.vel <= 127))
       errs.push(`${at}: bad velocity ${np.vel}`);
+    if (
+      np.strokeVels !== undefined &&
+      !(
+        np.vel !== undefined &&
+        np.strokeVels.length &&
+        np.strokeVels.every((v) => Number.isInteger(v) && v >= 1 && v <= 127)
+      )
+    )
+      errs.push(`${at}: bad stroke velocities ${np.strokeVels.join('/')}`);
     if (np.shift !== undefined && !(Number.isFinite(np.shift) && Math.abs(np.shift) <= 2000))
       errs.push(`${at}: bad shift ${np.shift}`);
     if (np.gate !== undefined && !(np.gate > 0 && np.gate <= 4)) errs.push(`${at}: bad gate ${np.gate}`);

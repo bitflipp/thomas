@@ -126,10 +126,10 @@ function parsePerformance(score: Score, head: string, t: string[]): void {
   else perf.sustain = pts;
 }
 
-/** The expression of a head in braces after the pitch: `{v=72,s=-12,g=0.8}` (velocity, shift in ms, gate); empty without any. */
+/** The expression of a head in braces after the pitch: `{v=72,s=-12,g=0.8}` (velocity, `v=30/38/46` those of a tremolo's strokes, shift in ms, gate); empty without any. */
 function exprStr(p: NotePitch): string {
   const o: string[] = [];
-  if (p.vel !== undefined) o.push(`v=${p.vel}`);
+  if (p.vel !== undefined) o.push(`v=${[p.vel, ...(p.strokeVels ?? [])].join('/')}`);
   if (p.shift !== undefined) o.push(`s=${p.shift}`);
   if (p.gate !== undefined) o.push(`g=${p.gate}`);
   return o.length ? `{${o.join(',')}}` : '';
@@ -873,17 +873,19 @@ class VoiceLineParser {
     return np;
   }
 
-  /** Reads the `{v=72,s=-12,g=0.8}` after a pitch, if there is one. */
+  /** Reads the `{v=72,s=-12,g=0.8}` (or `v=30/38/46`) after a pitch, if there is one. */
   private readExpression(np: NotePitch): void {
     const sc = this.sc;
     const body = sc.take(/\{[^}]*\}/y);
     if (body === null) return;
     for (const x of body.slice(1, -1).split(',')) {
-      const m = /^([vsg])=(-?\d+(?:\.\d+)?)$/.exec(x.trim());
-      if (!m) sc.fail(`bad expression ${x}`);
+      const m = /^([vsg])=(-?\d+(?:\.\d+)?)((?:\/\d+)*)$/.exec(x.trim());
+      if (!m || (m[3] && m[1] !== 'v')) sc.fail(`bad expression ${x}`);
       const n = Number(must(m)[2]);
-      if (must(m)[1] === 'v') np.vel = n;
-      else if (must(m)[1] === 's') np.shift = n;
+      if (must(m)[1] === 'v') {
+        np.vel = n;
+        if (must(m)[3]) np.strokeVels = must(m)[3].slice(1).split('/').map(Number);
+      } else if (must(m)[1] === 's') np.shift = n;
       else np.gate = n;
     }
   }

@@ -15,6 +15,7 @@ import type {
   CurvePoint,
   Grace,
   NoteEvent,
+  NotePitch,
   Ornament,
   Pitch,
   Pos,
@@ -25,6 +26,7 @@ import type {
 } from '../model.ts';
 
 import { baseTicks, flattenVoice, keyAt, lengthOf, marksOf, PPQ, pitchMidi, STEPS } from '../model.ts';
+import { must } from '../util.ts';
 import type { CurvePt } from './curves.ts';
 import { rampEvents, ratioFunction, simpson } from './curves.ts';
 
@@ -341,6 +343,19 @@ interface StaffPlayback {
 }
 
 /**
+ * The velocity of stroke `j` of the `n` strokes of a tremolo head with a velocity: `vel` for the first, `strokeVels` for the
+ * others. A list of another length than the strokes is stretched over them (linearly between its values).
+ */
+function strokeVel(np: NotePitch, j: number, n: number): number {
+  const list = [must(np.vel), ...(np.strokeVels ?? [])];
+  if (list.length === n) return list[j];
+  if (list.length === 1 || n < 2) return list[0];
+  const x = (j * (list.length - 1)) / (n - 1);
+  const i = Math.min(list.length - 2, Math.floor(x));
+  return Math.round(list[i] + (list[i + 1] - list[i]) * (x - i));
+}
+
+/**
  * Two-note tremolo: the two notes alternate over the whole span of both, in strokes of the beam value
  * (one beam = eighths, two = sixteenths, ...). Returns false if the group is not a complete pair.
  */
@@ -364,7 +379,8 @@ function addTremolo(
   const wrap = p0.tuplets.findLast((t) => p1.tuplets.includes(t) && t.label && t.label >= 2);
   const count = wrap?.label ?? Math.max(2, Math.round((to - from) / stroke));
   const len = (to - from) / count;
-  const vel = sp.velAt(from);
+  // The strokes of a head: k = 0, 2, 4 ... for the first note, 1, 3, 5 ... for the second.
+  const ofHead = (k: number) => Math.floor((count - 1 - (k % 2)) / 2) + 1;
   for (let k = 0; k < count; k++) {
     const who = (k % 2 ? p1 : p0).ev;
     if (who.kind !== 'note') continue;
@@ -375,11 +391,13 @@ function addTremolo(
       sink.head = { mi: sp.mi, staff: sp.staff, voice: sp.voice, idx, pi };
       sink.shift = np.shift ?? 0;
       sink.stretch = false;
+      // Without a velocity each stroke follows the dynamics and hairpins.
+      const vel = np.vel === undefined ? sp.velAt(from + k * len) : strokeVel(np, Math.floor(k / 2), ofHead(k));
       sink.add(
         from + k * len,
         from + (k + 1) * len,
         pitchMidi(np.pitch),
-        np.vel ?? vel,
+        vel,
         !!np.tie && lastOfWho,
         firstOfWho,
         !lastOfWho,

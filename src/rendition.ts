@@ -6,7 +6,7 @@
 // result is exactly what the project sounded like, as far as the score has the same notes. Headless, so
 // that it can be tested; `cli.ts` reads and writes the files.
 
-import type { CurvePoint, Event, Pos, Score, SoftRegion } from './model.ts';
+import type { CurvePoint, Pos, Score, SoftRegion, TimedEvent } from './model.ts';
 import { flattenVoice, lengthOf, PPQ, validate } from './model.ts';
 import type { HeadAt, Note } from './playback/sequence.ts';
 import { buildSequence, measureStarts } from './playback/sequence.ts';
@@ -43,8 +43,9 @@ export interface RenditionReport {
   headsCopied: number;
   /** Muted notes of the project, which sound in the score all the same. */
   muted: number;
-  /** How many heads got a velocity, a shift and a gate. */
+  /** How many heads got a velocity (of them, how many tremolo heads one per stroke), a shift and a gate. */
   velocities: number;
+  strokeVelocities: number;
   shifts: number;
   gates: number;
   /** Points of the curves taken over. */
@@ -159,6 +160,7 @@ function stripExpression(score: Score): void {
           if (te.ev.kind === 'note')
             for (const np of te.ev.pitches) {
               delete np.vel;
+              delete np.strokeVels;
               delete np.shift;
               delete np.gate;
             }
@@ -181,6 +183,8 @@ interface Match {
   theirs: PianizerProject['notes'][number];
   /** All notes of the project matched to the notes of the head (a tremolo has many). */
   all: PianizerProject['notes'];
+  /** The velocity of the note of the project matched to each sounding note of the head, by the note's start (a tremolo's strokes). */
+  byStroke: Map<number, number>;
   /** Set when the head is a unison twin that only copies the note of another head. */
   twin?: true;
 }
@@ -262,9 +266,16 @@ function matchHeads(
       const note = e.mine[i];
       const key = headKey(must(note.head));
       const prior = matches.get(key);
-      if (!prior) matches.set(key, { note, theirs: e.theirs[j], all: [e.theirs[j]] });
+      if (!prior)
+        matches.set(key, {
+          note,
+          theirs: e.theirs[j],
+          all: [e.theirs[j]],
+          byStroke: new Map([[note.start, e.theirs[j].velocity]]),
+        });
       else {
         prior.all.push(e.theirs[j]);
+        prior.byStroke.set(note.start, e.theirs[j].velocity);
         if (note.start < prior.note.start) Object.assign(prior, { note, theirs: e.theirs[j] });
       }
     };
@@ -280,15 +291,27 @@ function matchHeads(
       });
       if (best >= 0) pair(i, best);
     });
-    // A unison of two voices at one instant is one note in the project: the other head sounds like it.
+    // A unison of two voices at one instant is one note in the project: the other head sounds like it (stroke by stroke in a tremolo).
     e.mine.forEach((note, i) => {
       if (pairedMine.has(i)) return;
       const twin = e.mine.findIndex((o, k) => partner.has(k) && Math.abs(o.start - note.start) < 1);
       const key = headKey(must(note.head));
-      if (twin >= 0 && !matches.has(key)) {
-        const theirs = e.theirs[must(partner.get(twin))];
-        matches.set(key, { note, theirs, all: [theirs], twin: true });
+      const prior = matches.get(key);
+      if (twin < 0 || (prior && !prior.twin)) return;
+      const theirs = e.theirs[must(partner.get(twin))];
+      if (!prior) {
+        matches.set(key, {
+          note,
+          theirs,
+          all: [theirs],
+          byStroke: new Map([[note.start, theirs.velocity]]),
+          twin: true,
+        });
         report.headsCopied++;
+      } else {
+        prior.all.push(theirs);
+        prior.byStroke.set(note.start, theirs.velocity);
+        if (note.start < prior.note.start) Object.assign(prior, { note, theirs });
       }
     });
     report.matched += pairCount;
@@ -305,7 +328,28 @@ function matchHeads(
   return matches;
 }
 
-/** Writes the differences between each matched pair of notes into the heads of `out` as `vel`, `shift` and `gate`. */
+/**
+ * The velocities of the strokes of a tremolo head, starting at `starts`, from those of the notes of the project matched to
+ * them (`byStroke`); a stroke without one gets a value between those of the nearest matched strokes before and after it.
+ */
+function strokeVelocities(starts: number[], byStroke: Map<number, number>): number[] {
+  const known = starts.map((t) => byStroke.get(t));
+  return known.map((v, j) => {
+    if (v !== undefined) return v;
+    let a = j - 1;
+    while (a >= 0 && known[a] === undefined) a--;
+    let b = j + 1;
+    while (b < known.length && known[b] === undefined) b++;
+    if (a < 0) return must(known[b]);
+    if (b >= known.length) return must(known[a]);
+    return clampVel(must(known[a]) + ((must(known[b]) - must(known[a])) * (j - a)) / (b - a));
+  });
+}
+
+/** Rounds a velocity to a whole number from 1 to 127. */
+const clampVel = (v: number): number => Math.max(1, Math.min(127, Math.round(v)));
+
+/** Writes the differences between each matched pair of notes into the heads of `out` as `vel` (a tremolo head's strokes with `strokeVels`), `shift` and `gate`. */
 function applyDifferences(
   out: Score,
   seq: ReturnType<typeof buildSequence>,
@@ -313,22 +357,41 @@ function applyDifferences(
   scale: number,
   report: RenditionReport,
 ): void {
-  const events = new Map<string, Event[]>();
+  const events = new Map<string, TimedEvent[]>();
+  /** The head in `out` and whether it is in a two-note tremolo, whose strokes can each have a velocity (`NotePitch.strokeVels`). */
   const headOf = (h: HeadAt) => {
     const k = `${h.mi}/${h.staff}/${h.voice}`;
     const voice = out.measures[h.mi].staves[h.staff].voices.find((v) => v.id === h.voice);
-    const evs = events.get(k) ?? flattenVoice(must(voice)).map((t) => t.ev);
+    const evs = events.get(k) ?? flattenVoice(must(voice));
     events.set(k, evs);
-    const ev = evs[h.idx];
-    return ev.kind === 'note' ? ev.pitches[h.pi] : undefined;
+    const te = evs[h.idx];
+    return te.ev.kind === 'note' ? { np: te.ev.pitches[h.pi], tremolo: !!te.tremolo } : undefined;
   };
-  for (const { note, theirs, all, twin } of matches.values()) {
-    const np = headOf(must(note.head));
-    if (!np) continue;
-    // A head has one velocity: the mean of the strokes of a tremolo.
-    const mean = all.reduce((sum, n) => sum + n.velocity, 0) / all.length;
-    const vel = Math.max(1, Math.min(127, Math.round(mean)));
-    if (vel !== note.vel) {
+  // The starts of the sounding notes of each head, in order (the strokes of a tremolo).
+  const strokes = new Map<string, number[]>();
+  for (const n of seq.notes) {
+    if (!n.head) continue;
+    const k = headKey(n.head);
+    strokes.set(k, [...(strokes.get(k) ?? []), n.start]);
+  }
+  for (const { note, theirs, all, byStroke, twin } of matches.values()) {
+    const found = headOf(must(note.head));
+    if (!found) continue;
+    const { np } = found;
+    // Each stroke of a tremolo takes the velocity of its note in the project; any other head (a trill, an ornament) has one
+    // velocity, the mean of its notes.
+    const starts = (strokes.get(headKey(must(note.head))) ?? [note.start]).sort((a, b) => a - b);
+    const vels =
+      found.tremolo && starts.length > 1
+        ? strokeVelocities(starts, byStroke)
+        : [clampVel(all.reduce((sum, n) => sum + n.velocity, 0) / all.length)];
+    const vel = vels[0];
+    if (vels.some((v) => v !== vel)) {
+      np.vel = vel;
+      np.strokeVels = vels.slice(1);
+      report.velocities++;
+      report.strokeVelocities++;
+    } else if (vel !== note.vel) {
       np.vel = vel;
       report.velocities++;
     }
@@ -383,6 +446,7 @@ export function importRendition(
     headsCopied: 0,
     muted: project.notes.length - heard.length,
     velocities: 0,
+    strokeVelocities: 0,
     shifts: 0,
     gates: 0,
     tempoPoints: tempo.length,

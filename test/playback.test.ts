@@ -60,6 +60,15 @@ test('a two-note tremolo alternates in strokes of the beam value', () => {
   assert.ok(Math.abs(n[1].sec - 0.125) < 1e-9);
 });
 
+test('each stroke of a tremolo head plays its own velocity, a list of another length is stretched, and without a velocity the strokes follow a hairpin', () => {
+  const vels = (text: string) =>
+    on(buildSequence(parseText(`${HEAD}m1 time=4/4 key=0\n  rh.1: ${text}\n`))).map((m) => m.bytes[2]);
+  assert.deepEqual(vels('trem1{ c4{v=50/31/72/40}:2 e4{v=90/12/66/45}:2 }'), [50, 90, 31, 12, 72, 66, 40, 45]);
+  assert.deepEqual(vels('trem1{ c4{v=30/54}:2 e4{v=70}:2 }'), [30, 70, 38, 70, 46, 70, 54, 70]);
+  const swell = vels('\\p \\< trem1{ c4:2 e4:2 } \\! \\f c4:1').slice(0, 8);
+  assert.ok(swell.every((v, i) => i === 0 || v > swell[i - 1]));
+});
+
 test('a rolled chord enters from the bottom and ends together', () => {
   const s = buildSequence(parseText(`${HEAD}m1 time=4/4 key=0\n  rh.1: \\arp <c4 e4 g4>:2 R:2\n`));
   const ons = s.msgs.filter((m) => m.bytes[0] === 0x90);

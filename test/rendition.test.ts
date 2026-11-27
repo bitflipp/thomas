@@ -172,21 +172,44 @@ test('a unison of two voices is one note in the project: the longest head gets i
   assert.equal(report.headsCopied, 1);
 });
 
-test('the velocity of a head with several strokes is their mean', () => {
+test('each stroke of a tremolo takes the velocity of its note in the project', () => {
+  const text = `# music typesetter score\npage 210x297 margin=10 space=1.75\nstaff rh clef=G2\n\nm1 time=4/4 key=0\n  rh.1: trem2{c4:2 e4:2}\n`;
+  const project = plainProject(text);
+  project.notes.sort((a, b) => a.startTick - b.startTick);
+  project.notes.forEach((n, i) => {
+    n.velocity = 20 + ((i * 37) % 90); // No pattern at all.
+  });
+  const { score, report } = importRendition(parseText(text), project);
+  const played = buildSequence(parseText(writeText(score)))
+    .notes.sort((a, b) => a.start - b.start)
+    .map((n) => n.vel);
+  assert.deepEqual(
+    played,
+    project.notes.map((n) => n.velocity),
+  );
+  assert.equal(report.strokeVelocities, 2);
+  assert.match(writeText(score), /c4\{v=20\/94\/78\/62\/46\/30\/104\/88\}:2/);
+});
+
+test('a stroke of a tremolo missing from the project gets a velocity between its neighbors; even strokes give one velocity', () => {
   const text = `# music typesetter score\npage 210x297 margin=10 space=1.75\nstaff rh clef=G2\n\nm1 time=4/4 key=0\n  rh.1: trem1{c4:2 e4:2}\n`;
   const project = plainProject(text);
-  const seen = new Map<number, number>();
-  for (const n of project.notes) {
-    const k = seen.get(n.pitch) ?? 0;
-    seen.set(n.pitch, k + 1);
-    n.velocity = 40 + (k % 2) * 20; // The strokes of each pitch alternate between 40 and 60.
-  }
+  project.notes.sort((a, b) => a.startTick - b.startTick);
+  const c = project.notes.filter((n) => n.pitch === 60);
+  [30, 0, 50, 60].forEach((v, i) => {
+    c[i].velocity = v;
+  });
+  for (const n of project.notes) if (n.pitch === 64) n.velocity = 70;
+  project.notes = project.notes.filter((n) => n !== c[1]);
   const { score } = importRendition(parseText(text), project);
-  const trem = parseText(writeText(score)).measures[0].staves.rh.voices[0].items[0];
-  assert.ok(trem.kind === 'tremolo');
-  const first = trem.items[0];
-  assert.ok(first.kind === 'note');
-  assert.equal(first.pitches[0].vel, 50);
+  const [cv, ev] = (() => {
+    const trem = parseText(writeText(score)).measures[0].staves.rh.voices[0].items[0];
+    assert.ok(trem.kind === 'tremolo');
+    return trem.items.map((x) => (x.kind === 'note' ? x.pitches[0] : undefined));
+  })();
+  assert.deepEqual([cv?.vel, ...(cv?.strokeVels ?? [])], [30, 40, 50, 60]);
+  assert.equal(ev?.vel, 70);
+  assert.equal(ev?.strokeVels, undefined);
 });
 
 test('a file that is not a project is refused', () => {

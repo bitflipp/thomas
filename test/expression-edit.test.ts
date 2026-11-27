@@ -165,6 +165,24 @@ test('a tremolo is not part of a rolled chord', () => {
   assert.throws(() => rollChord(s0, all, { span: 40, dir: 'up', anchor: 'first' }), /chord/);
 });
 
+test('a ramp over a tremolo gives each stroke its value; setting a velocity makes them even again', () => {
+  const s0 = parseText(`${HEAD}\nm1 time=4/4 key=0\n  rh.1: trem1{c4:2 e4:2}\n`);
+  const all = selectedHeads(s0, [{ t: 'measure', mi: 0 }]);
+  const vels = (s: typeof s0) =>
+    buildSequence(s)
+      .notes.sort((a, b) => a.start - b.start)
+      .map((n) => n.vel);
+  const ramped = rampVelocity(s0, all, 30, 58);
+  assert.deepEqual(vels(ramped), [30, 34, 38, 42, 46, 50, 54, 58]);
+  assert.deepEqual(validate(ramped), []);
+  assert.equal(parseText(writeText(ramped)).measures[0].staves.rh.voices[0].items.length, 1);
+  const even = setVelocity(ramped, all, 70);
+  assert.deepEqual(new Set(vels(even)), new Set([70]));
+  assert.doesNotMatch(writeText(even), /v=\d+\//);
+  const nudged = nudgeVelocity(ramped, all, 2);
+  assert.deepEqual(vels(nudged), [32, 36, 40, 44, 48, 52, 56, 60]);
+});
+
 test('setHeadValues refuses a head that does not exist', () => {
   assert.throws(
     () =>

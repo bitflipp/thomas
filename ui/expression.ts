@@ -343,7 +343,7 @@ function headTip(i: HeadInfo): string {
   const set = (on: boolean) => (on ? '' : ' (from notation)');
   return [
     `${pitchName(i.midi, i.written)} · m. ${span?.label ?? i.head.mi + 1} beat ${beatOf(i.at - start + (span?.shift ?? 0))}`,
-    `velocity ${i.vel}${set(i.has.vel)}`,
+    `velocity ${i.vel}${i.strokeVels ? ` (strokes ${[i.vel, ...i.strokeVels].join(' ')})` : ''}${set(i.has.vel)}`,
     `shift ${i.shift > 0 ? '+' : ''}${num(i.shift)} ms${set(i.has.shift)}`,
     `gate ${i.gate}${set(i.has.gate)}`,
   ].join(' · ');
