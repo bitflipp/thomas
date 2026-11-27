@@ -12,7 +12,7 @@ import { drawMarks } from './marks.ts';
 import type { EvL } from './prep.ts';
 import { beamLevels, posToY } from './prep.ts';
 import { oid, Skyline } from './scene.ts';
-import { DOT_STEP, END_CLEF_GAP, flagGlyph, STEM_T } from './spacing.ts';
+import { DOT_STEP, END_CLEF_GAP, flagGlyph, STEM_T, timeDigitsWidth } from './spacing.ts';
 import { drawVoltas } from './volta.ts';
 
 const sm = loadSmufl();
@@ -663,10 +663,7 @@ function tieBlocks(ctx: SysCtx, s: number): [number, number][] {
     const sp = ctx.spacing[mi];
     const x = ctx.mx[mi];
     if (mi > ctx.a && sp.prefix > 0) out.push([x + 0.6, x + sp.prefix - 0.6]);
-    else if (mi === ctx.a && sp.timeSig) {
-      const digits = Math.max(String(sp.timeSig.beats).length, String(sp.timeSig.beatType).length);
-      out.push([x, x + digits * sm.adv('timeSig2')]);
-    }
+    else if (mi === ctx.a && sp.timeSig) out.push([x, x + timeDigitsWidth(sp.timeSig)]);
     if (sp.endClef[s]) {
       const end = x + ctx.placed[mi].endX - END_CLEF_GAP;
       out.push([end - sm.adv('gClefChange'), end]);

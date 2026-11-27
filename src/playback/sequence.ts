@@ -3,7 +3,7 @@
 // Three passes: a tempo map (the notated tempi, the fermatas and the performance's tempo curve) turns
 // score ticks into seconds; each staff's notes are collected as sounding intervals (ties merged,
 // ornaments such as graces, tremolo and arpeggio expanded, dynamics and hairpins turned into velocity,
-// then the expression of the heads: velocity, gate); finally the intervals become note-on/off messages
+// then the expression of the heads: velocity, per stroke in a tremolo, and gate); finally the intervals become note-on/off messages
 // (a head's shift moves its attack in milliseconds), plus the pedals, sorted by time. The pedals come
 // only from the score's performance (`Score.performance`): the pedal marks of the notation are never
 // played. Every staff gets its own MIDI channel (`channelOf`), so a synth can give the staves
@@ -42,6 +42,26 @@ export interface HeadAt {
   voice: number;
   idx: number;
   pi: number;
+}
+
+/** The identity of a head as a string, for sets and maps. */
+export const headKey = (h: HeadAt): string => `${h.mi}/${h.staff}/${h.voice}/${h.idx}/${h.pi}`;
+
+/**
+ * The absolute ticks the sounding notes of each head of `seq` start at, in order, by `headKey`: one for a plain head,
+ * one per stroke for a tremolo, one per note for a trill or an ornament. Notes without a head (graces) are left out.
+ */
+export function headStarts(seq: Sequence): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const n of seq.notes) {
+    if (!n.head) continue;
+    const k = headKey(n.head);
+    const list = out.get(k);
+    if (list) list.push(n.start);
+    else out.set(k, [n.start]);
+  }
+  for (const list of out.values()) list.sort((a, b) => a - b);
+  return out;
 }
 
 /** A sounding note before it becomes messages: ticks are absolute, `shift` is in milliseconds. */

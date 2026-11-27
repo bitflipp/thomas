@@ -1,7 +1,9 @@
 // Clefs, key signatures and time signatures: which glyphs, where on the staff, how wide, and the
-// drawing of the signatures that start a system or change inside it.
+// drawing of the signatures that start a system or change inside it. A system followed by one that starts
+// with a time change announces it after its last barline (`courtesyTime`, `courtesyRoom`): the line breaking
+// and the justification reserve that room, finalize.ts draws it and runs the staff lines past it.
 
-import type { Clef } from '../model.ts';
+import type { Clef, TimeSig } from '../model.ts';
 
 import { keyAt, timeAt, timeChangeAt } from '../model.ts';
 import { loadSmufl } from '../smufl.ts';
@@ -11,7 +13,7 @@ import type { Prepared } from './prep.ts';
 import { clefBottomStep, posToY } from './prep.ts';
 import type { Prim } from './scene.ts';
 import { oid, tagFrom } from './scene.ts';
-import { END_CLEF_GAP, keyChange } from './spacing.ts';
+import { END_CLEF_GAP, keyChange, timeDigitsWidth } from './spacing.ts';
 
 const sm = loadSmufl();
 
@@ -25,8 +27,6 @@ const CLEF_X = 0.9;
 const SHARP_POS_TREBLE = [8, 5, 9, 6, 3, 7, 4];
 
 const FLAT_POS_TREBLE = [4, 7, 3, 6, 2, 5, 1];
-
-type TimeSignature = { beats: number; beatType: number };
 
 /** The glyph name and staff-local y of a clef; `change` selects the smaller clef-change form. */
 export function clefGlyph(c: Clef, change = false): { name: string; y: number } {
@@ -67,8 +67,8 @@ function keyWidth(fifths: number): number {
 }
 
 /** The width of a time signature, from its longer number. */
-function timeWidth(ts: TimeSignature): number {
-  return Math.max(String(ts.beats).length, String(ts.beatType).length) * sm.adv('timeSig2') + 1.3;
+function timeWidth(ts: TimeSig): number {
+  return timeDigitsWidth(ts) + 1.3;
 }
 
 /** Width reserved at the left of a system for its clefs, key signature and (on the first system) time signature. */
@@ -85,13 +85,11 @@ export function prefixWidth(prep: Prepared, mi: number, first: boolean): number 
 }
 
 /** Draws a time signature as stacked digits, each row centered on the wider one. */
-function drawTimeSig(P: Prim[], x: number, y0: number, ts: TimeSignature): void {
-  const wn = String(ts.beats).length;
-  const wd = String(ts.beatType).length;
+function drawTimeSig(P: Prim[], x: number, y0: number, ts: TimeSig): void {
   const w = sm.adv('timeSig2');
-  const maxw = Math.max(wn, wd) * w;
-  const drawNumber = (n: number, y: number, len: number) => {
-    const off = (maxw - len * w) / 2;
+  const maxw = timeDigitsWidth(ts);
+  const drawNumber = (n: number, y: number) => {
+    const off = (maxw - String(n).length * w) / 2;
     let px = x + off;
     for (const ch of String(n)) {
       P.push({ t: 'glyph', name: `timeSig${ch}`, x: px, y });
@@ -99,8 +97,8 @@ function drawTimeSig(P: Prim[], x: number, y0: number, ts: TimeSignature): void 
     }
   };
   const n0 = P.length;
-  drawNumber(ts.beats, y0 + 1, wn);
-  drawNumber(ts.beatType, y0 + 3, wd);
+  drawNumber(ts.beats, y0 + 1);
+  drawNumber(ts.beatType, y0 + 3);
   tagFrom(P, n0, 'timesig', oid({}));
 }
 
@@ -168,15 +166,13 @@ function drawEndClef(P: Prim[], ctx: SysCtx, mi: number, s: number, y0: number):
 const COURTESY_GAP = 0.8;
 
 /** The time signature announced at the end of a system that ends with measure `b`: the next measure's change, if any. */
-export function courtesyTime(prep: Prepared, b: number): TimeSignature | undefined {
+export function courtesyTime(prep: Prepared, b: number): TimeSig | undefined {
   return b + 1 < prep.score.measures.length ? timeChangeAt(prep.score, b + 1) : undefined;
 }
 
 /** The room a courtesy time signature takes after the last barline of a system, with the staff lines running past it (0 without one). */
-export function courtesyRoom(ts: TimeSignature | undefined): number {
-  return ts
-    ? COURTESY_GAP + Math.max(String(ts.beats).length, String(ts.beatType).length) * sm.adv('timeSig2') + 0.5
-    : 0;
+export function courtesyRoom(ts: TimeSig | undefined): number {
+  return ts ? COURTESY_GAP + timeDigitsWidth(ts) + 0.5 : 0;
 }
 
 /** The courtesy time signature after the last barline of the system, when the next system starts with a time change. */

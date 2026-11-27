@@ -7,7 +7,7 @@
 // clear of the right extent of the previous one on every staff. The stretch factor `f` is solved for a
 // whole system in system.ts; `COMPRESS` bounds how far a measure may be squeezed below its ideal.
 
-import type { Score } from '../model.ts';
+import type { Score, TimeSig } from '../model.ts';
 
 import { keyAt, PPQ, timeChangeAt } from '../model.ts';
 import { loadSmufl } from '../smufl.ts';
@@ -112,7 +112,7 @@ export interface MeasureSpacing {
   endReq: number[]; // This is the right extent of the last occupied column, per staff.
   endClef: boolean[]; // This says per staff whether the next measure starts with a clef change, which is drawn small before the barline.
   prefix: number; // This is extra leading width (for a time signature change).
-  timeSig?: { beats: number; beatType: number };
+  timeSig?: TimeSig;
   minWidth: number;
   compWidth: number; // This is the width when the measure is compressed to `COMPRESS`.
   restOnly: boolean;
@@ -241,13 +241,18 @@ function separateCrossStaffStems(cols: Column[]): void {
     }
 }
 
+/**
+ * The width of the digits of a time signature (staff spaces): the longer of its two numbers, one advance per digit
+ * (all digits are equally wide). The callers add their own margins.
+ */
+export function timeDigitsWidth(ts: TimeSig): number {
+  return Math.max(String(ts.beats).length, String(ts.beatType).length) * sm.adv('timeSig2');
+}
+
 /** Width taken at the start of a measure by a key change and a time signature change. */
-function measurePrefix(prep: Prepared, mi: number): { prefix: number; timeSig?: { beats: number; beatType: number } } {
+function measurePrefix(prep: Prepared, mi: number): { prefix: number; timeSig?: TimeSig } {
   const timeSig = timeChangeAt(prep.score, mi);
-  const digitWidth = sm.adv('timeSig2');
-  const timeSigWidth = timeSig
-    ? Math.max(digitWidth * String(timeSig.beats).length, digitWidth * String(timeSig.beatType).length) + 1.2
-    : 0;
+  const timeSigWidth = timeSig ? timeDigitsWidth(timeSig) + 1.2 : 0;
   return { prefix: keyChangeWidth(prep.score, mi) + timeSigWidth, timeSig };
 }
 

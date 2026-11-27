@@ -7,7 +7,7 @@
 // spanner pass. Every primitive pushed here is tagged (`tagFrom`) for collision checking and hit testing,
 // and its occupied area is added to the staff's skyline (`pushBox`) so that spanners and marks can avoid it.
 
-import type { Articulation, FermataShape, NoteEvent, Ornament, TupletGroup } from '../model.ts';
+import type { Articulation, FermataShape, NoteEvent, Ornament, TimeSig, TupletGroup } from '../model.ts';
 
 import { loadSmufl } from '../smufl.ts';
 import { must, round3 } from '../util.ts';
@@ -47,7 +47,7 @@ export interface SysCtx {
   prefix: number; // This is the width before the first measure.
   width: number; // This is the x of the last barline.
   /** The time signature announced after the last barline (`courtesyTime`); the staff lines run `courtesyRoom` past `width`. */
-  courtesy?: { beats: number; beatType: number };
+  courtesy?: TimeSig;
   f: number;
   prims: Prim[][]; // There is one list per staff, in staff-local coordinates.
   sky: Skyline[];

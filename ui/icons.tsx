@@ -9,7 +9,7 @@ import { dynRun } from '../src/engrave/marks.ts';
 import { CP, loadSmufl } from '../src/smufl.ts';
 
 /** Pixels per staff space of note values, accidentals, dots and noteheads (in the 36-unit icon square). */
-export const NOTE_SP = 5.8;
+const NOTE_SP = 5.8;
 
 /** Pixels per staff space of signs (accidentals, dynamics, pedal, trill, ottava, tuplet number, grace note), a little larger than the notes so that the small ones do not get lost in their cells. */
 export const MARK_SP = 7;
@@ -121,8 +121,8 @@ export function Dynamic({ text }: { text: string }) {
 }
 
 /** A mark glyph (pedal, trill, ottava, grace note) at the scale of marks. */
-export function Mark({ cp, k = MARK_SP }: { cp: number; k?: number }) {
-  return <Glyph cp={cp} k={k} />;
+export function Mark({ cp }: { cp: number }) {
+  return <Glyph cp={cp} k={MARK_SP} />;
 }
 
 /**
@@ -180,7 +180,7 @@ function inkOf(text: string, font: string) {
 }
 
 /** Text icon (upright, regular weight), centered on its ink (not on its line box). */
-export function Label({ children, size = 14 }: { children: preact.ComponentChildren; size?: number }) {
+function Label({ children, size = 14 }: { children: preact.ComponentChildren; size?: number }) {
   const text = [children].flat().join('');
   const family = "Georgia, 'Noto Serif', serif";
   const ink = inkOf(text, `${size}px ${family}`);
@@ -201,6 +201,7 @@ export function Label({ children, size = 14 }: { children: preact.ComponentChild
   );
 }
 
+/** The SMuFL code points of the glyphs that the palette and the pickers draw. */
 export const CPS = {
   whole: 0xe1d2,
   half: 0xe1d3,
@@ -209,7 +210,6 @@ export const CPS = {
   sixteenth: 0xe1d9,
   thirty2: 0xe1db,
   sixty4: 0xe1dd,
-  hundred28: 0xe1df,
   restQuarter: 0xe4e5,
   flat: 0xe260,
   natural: 0xe261,
@@ -217,13 +217,7 @@ export const CPS = {
   dsharp: 0xe263,
   dflat: 0xe264,
   gclef: 0xe050,
-  fclef: 0xe062,
-  cclef: 0xe05c,
-  piano: 0xe520,
-  forte: 0xe522,
-  mezzo: 0xe521,
   ped: 0xe650,
-  ottava: 0xe510,
   ottavaAlta: 0xe511,
   ottavaBassaVb: 0xe51c,
   trill: 0xe566,
@@ -354,7 +348,7 @@ export const Ui = {
         <path d="M12 15h.01" stroke-width="4" />
       </>,
     ),
-  trill: () => S(<GlyphPath cp={0xe566} k={3.2} />, true),
+  trill: () => S(<GlyphPath cp={CPS.trill} k={3.2} />, true),
   tie: () => S(<path d="M4 10c3 8 13 8 16 0" />),
   arpeggio: () => S(<path d="M12 3q3 2 0 4t0 4 0 4 0 4 0 4" />),
 };

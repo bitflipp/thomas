@@ -6,9 +6,9 @@
 import type { Draft } from 'immer';
 import { produce } from 'immer';
 import type { Event, Pitch, Score } from '../model.ts';
-import { flattenVoice, pitchMidi } from '../model.ts';
-import type { HeadAt, Note, Sequence } from '../playback/sequence.ts';
-import { buildSequence } from '../playback/sequence.ts';
+import { clampVel, flattenVoice, pitchMidi } from '../model.ts';
+import type { Note, Sequence } from '../playback/sequence.ts';
+import { buildSequence, headKey, headStarts } from '../playback/sequence.ts';
 import { must } from '../util.ts';
 import type { EvAddr, Ref } from './addr.ts';
 import { eventOf, voiceOf } from './addr.ts';
@@ -19,14 +19,9 @@ export interface HeadRef extends EvAddr {
   pi: number;
 }
 
-/** The identity of a head as a string, for sets and maps. */
-export const headKey = (h: HeadAt | HeadRef): string => `${h.mi}/${h.staff}/${h.voice}/${h.idx}/${h.pi}`;
-
-/** The limits of the expression values. */
-const VEL_MIN = 1;
-
-const VEL_MAX = 127;
+/** The limits of the expression values (a velocity's are those of `clampVel`). */
 const SHIFT_MAX = 2000;
+
 const GATE_MIN = 0.05;
 const GATE_MAX = 4;
 
@@ -94,15 +89,12 @@ export function selectedHeads(score: Score, refs: readonly Ref[]): HeadRef[] {
 /** What every head of the score sounds like, in score order of its first note. Pass the playback sequence of `score` if it is at hand. */
 export function headInfos(score: Score, seq: Sequence = buildSequence(score)): HeadInfo[] {
   const first = new Map<string, Note>();
-  const starts = new Map<string, number[]>();
-  const strokes = new Map<string, number>();
+  const starts = headStarts(seq);
   for (const n of seq.notes) {
     if (!n.head) continue;
     const k = headKey(n.head);
-    strokes.set(k, (strokes.get(k) ?? 0) + 1);
     const old = first.get(k);
     if (!old || n.start < old.start) first.set(k, n);
-    starts.set(k, [...(starts.get(k) ?? []), n.start]);
   }
   const out: HeadInfo[] = [];
   const voices = new Map<string, ReturnType<typeof flattenVoice>>();
@@ -124,10 +116,10 @@ export function headInfos(score: Score, seq: Sequence = buildSequence(score)): H
       midi: note.midi,
       ...(pitchMidi(np.pitch) === note.midi ? { written: np.pitch } : {}),
       note,
-      starts: (starts.get(key) ?? [note.start]).sort((a, b) => a - b),
+      starts: starts.get(key) ?? [note.start],
       tremolo: !!te.tremolo,
       at: (seq.measureStart[h.mi] ?? 0) + te.start,
-      strokes: strokes.get(key) ?? 1,
+      strokes: starts.get(key)?.length ?? 1,
       vel: note.vel,
       ...(np.strokeVels ? { strokeVels: [...np.strokeVels] } : {}),
       shift: np.shift ?? 0,
@@ -143,9 +135,6 @@ function infosOf(score: Score, heads: readonly HeadRef[], seq?: Sequence): HeadI
   const want = new Set(heads.map(headKey));
   return headInfos(score, seq).filter((i) => want.has(i.key));
 }
-
-/** Rounds a velocity to the whole numbers MIDI has and keeps it audible. */
-const clampVel = (v: number): number => Math.max(VEL_MIN, Math.min(VEL_MAX, Math.round(v)));
 
 /** Rounds a shift to a tenth of a millisecond and keeps it within the limits. */
 const clampShift = (v: number): number => Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.round(v * 10) / 10));

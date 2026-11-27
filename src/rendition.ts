@@ -2,14 +2,14 @@
 // into a score. A Pianizer project is the notes of the same piece with velocities and moved or resized
 // notes, plus a sustain curve, a tempo ratio curve and una corda regions. The import is best effort: the
 // notes of the project are matched to the heads of the score by pitch and time, the differences become the
-// `vel`, `shift` and `gate` of the heads, and the three curves become the score's `performance`. The
-// result is exactly what the project sounded like, as far as the score has the same notes. Headless, so
-// that it can be tested; `cli.ts` reads and writes the files.
+// `vel` (with `strokeVels` for the strokes of a tremolo), `shift` and `gate` of the heads, and the three curves
+// become the score's `performance`. The result is exactly what the project sounded like, as far as the
+// score has the same notes. Headless, so that it can be tested; `cli.ts` reads and writes the files.
 
 import type { CurvePoint, Pos, Score, SoftRegion, TimedEvent } from './model.ts';
-import { flattenVoice, lengthOf, PPQ, validate } from './model.ts';
+import { clampVel, flattenVoice, lengthOf, PPQ, validate } from './model.ts';
 import type { HeadAt, Note } from './playback/sequence.ts';
-import { buildSequence, measureStarts } from './playback/sequence.ts';
+import { buildSequence, headKey, headStarts, measureStarts } from './playback/sequence.ts';
 import { must } from './util.ts';
 
 /** The parts of a Pianizer project file that the import reads (`saveProject` in Pianizer's `engine/state.js`). */
@@ -165,9 +165,6 @@ function stripExpression(score: Score): void {
               delete np.gate;
             }
 }
-
-/** The key of a head in maps. */
-const headKey = (h: HeadAt) => `${h.mi}/${h.staff}/${h.voice}/${h.idx}/${h.pi}`;
 
 /** A readable place of a tick of the score, `m<N> beat <b>`. */
 function placeOf(score: Score, measureStart: number[], total: number, abs: number): string {
@@ -346,9 +343,6 @@ function strokeVelocities(starts: number[], byStroke: Map<number, number>): numb
   });
 }
 
-/** Rounds a velocity to a whole number from 1 to 127. */
-const clampVel = (v: number): number => Math.max(1, Math.min(127, Math.round(v)));
-
 /** Writes the differences between each matched pair of notes into the heads of `out` as `vel` (a tremolo head's strokes with `strokeVels`), `shift` and `gate`. */
 function applyDifferences(
   out: Score,
@@ -368,19 +362,14 @@ function applyDifferences(
     return te.ev.kind === 'note' ? { np: te.ev.pitches[h.pi], tremolo: !!te.tremolo } : undefined;
   };
   // The starts of the sounding notes of each head, in order (the strokes of a tremolo).
-  const strokes = new Map<string, number[]>();
-  for (const n of seq.notes) {
-    if (!n.head) continue;
-    const k = headKey(n.head);
-    strokes.set(k, [...(strokes.get(k) ?? []), n.start]);
-  }
+  const strokes = headStarts(seq);
   for (const { note, theirs, all, byStroke, twin } of matches.values()) {
     const found = headOf(must(note.head));
     if (!found) continue;
     const { np } = found;
     // Each stroke of a tremolo takes the velocity of its note in the project; any other head (a trill, an ornament) has one
     // velocity, the mean of its notes.
-    const starts = (strokes.get(headKey(must(note.head))) ?? [note.start]).sort((a, b) => a - b);
+    const starts = strokes.get(headKey(must(note.head))) ?? [note.start];
     const vels =
       found.tremolo && starts.length > 1
         ? strokeVelocities(starts, byStroke)

@@ -703,6 +703,9 @@ function performanceProblems(score: Score, perf: Performance): string[] {
   return errs;
 }
 
+/** Rounds a velocity to a whole MIDI velocity from 1 to 127, the range `NotePitch.vel` and `strokeVels` hold. */
+export const clampVel = (v: number): number => Math.max(1, Math.min(127, Math.round(v)));
+
 /** Problems with the expression of the heads of an event (`vel`, `strokeVels`, `shift`, `gate`). */
 function expressionProblems(ev: Event, at: string): string[] {
   const errs: string[] = [];

@@ -219,10 +219,6 @@ button.mini {
 .status.err {
   color: var(--err);
 }
-.zoomv {
-  min-width: 3em;
-  text-align: center;
-}
 .main {
   flex: 1;
   display: flex;
@@ -278,11 +274,6 @@ button.mini {
   /* The icon fills the button inside its border, so that its center is the button's. */
   width: calc(var(--h-lg) - 2px);
   height: calc(var(--h-lg) - 2px);
-}
-.palette .grid .dotlbl {
-  font-size: calc(var(--h-lg) * 2 / 3);
-  line-height: 1;
-  font-weight: 700;
 }
 .toolpopup {
   position: fixed;

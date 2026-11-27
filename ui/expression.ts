@@ -1,8 +1,8 @@
 // The Expression pane's state and logic: what the pane shows (the playback of the score as bars with the expression of
-// each note, the tempo and pedal curves), the pointer handling on its canvas and the actions of its toolbar. Everything that
-// changes the score goes through the commands of src/editor/expression.ts and src/editor/performance.ts and is committed
-// as one undoable step; a drag shows its result in `draft` and commits it when the pointer is released. Drawing is in
-// exprDraw.ts and the component in Expression.tsx.
+// each note, the tempo and pedal curves), the pointer handling on its canvas and the actions of its note tools (keys 1 to
+// 6) and toolbar, and following the playhead. Everything that changes the score goes through the commands of
+// src/editor/expression.ts and src/editor/performance.ts and is committed as one undoable step; a drag shows its result
+// in `draft` and commits it when the pointer is released. Drawing is in exprDraw.ts and the component in Expression.tsx.
 
 import { computed, signal } from '@preact/signals';
 import type { Ref } from '../src/editor/addr.ts';
@@ -14,7 +14,7 @@ import * as P from '../src/editor/performance.ts';
 import type { Pitch, Score } from '../src/model.ts';
 import { beatOf, lengthOf, measureLabel, measureTicks, PPQ, timeAt } from '../src/model.ts';
 import type { HeadAt, Note, Sequence } from '../src/playback/sequence.ts';
-import { buildSequence, measureStarts } from '../src/playback/sequence.ts';
+import { buildSequence, headKey, measureStarts } from '../src/playback/sequence.ts';
 import { select } from './interact.ts';
 import { seek } from './player.ts';
 import { commit, exprView, run, say, score, selection } from './state.ts';
@@ -47,7 +47,7 @@ export const seq = computed(() => buildSequence(shown.value));
 export const infos = computed(() => X.headInfos(shown.value, seq.value));
 
 /** The keys of the selected heads. */
-export const selected = computed(() => new Set(X.selectedHeads(score.value, selection.value).map(X.headKey)));
+export const selected = computed(() => new Set(X.selectedHeads(score.value, selection.value).map(headKey)));
 
 /** The selected curve point or una corda region. */
 export const pointSel = signal<{ lane: 'tempo' | 'sustain' | 'soft'; index: number } | null>(null);
@@ -90,7 +90,7 @@ export const roll = computed<RollData>(() => {
     if (!n.head) continue;
     const t0 = shownTick(s, n);
     bars.push({
-      key: X.headKey(n.head),
+      key: headKey(n.head),
       head: n.head,
       midi: n.midi,
       t0,
@@ -947,7 +947,7 @@ function removePoint(): boolean {
 }
 
 /** Sets the value of the selected curve point. */
-export function setPointValue(v: number): void {
+function setPointValue(v: number): void {
   const p = pointSel.peek();
   if (!p || p.lane === 'soft') return;
   const pt = P.curveTicks(score.peek(), p.lane)[p.index];

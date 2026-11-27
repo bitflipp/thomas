@@ -3,7 +3,7 @@
 // The score is turned into a timed message list once (src/playback/sequence.ts). A timer then
 // sends every message due within the next LOOKAHEAD seconds with an exact `timestamp`, so that
 // timing comes from the MIDI stack rather than from setInterval jitter. There is no built-in synth:
-// sound comes from whichever Web MIDI output the user picked.
+// sound comes from whichever Web MIDI output the user picked (the menu of the Play button, PortMenu.tsx).
 
 import { computed, effect, signal } from '@preact/signals';
 

@@ -4,7 +4,7 @@
 // system's notes, run the spanners over all systems, then finalize each system (staff distances from the
 // skylines, staff lines, clefs, barlines, brace) and paginate.
 
-import type { Score } from '../model.ts';
+import type { Score, TimeSig } from '../model.ts';
 
 import { must } from '../util.ts';
 import type { SysCtx } from './draw.ts';
@@ -115,7 +115,7 @@ function reusable(
   entries: MeasureEntry[],
   width: number,
   fillLast: boolean,
-  courtesy: { beats: number; beatType: number } | undefined,
+  courtesy: TimeSig | undefined,
 ): boolean {
   const { ctx } = c;
   if (ctx.a !== plan.a || ctx.b !== plan.b || c.last !== plan.last || c.width !== width || c.fillLast !== fillLast)
