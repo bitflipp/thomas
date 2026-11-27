@@ -2,11 +2,7 @@
 //
 // Writer and parser are exact inverses: write(parse(text)) == text for text the writer produced, and
 // parse(write(score)) deep-equals the score (test/roundtrip.test.ts). Any new model field therefore
-// needs a writer branch, a parser branch and an importer change together. The writer can additionally
-// record where each event, mark, tuplet and measure landed in the output (`writeTextMap`), which the
-// editor's text pane uses to show the score selection in the text.
-
-import { refKey } from './editor/addr.ts';
+// needs a writer branch, a parser branch and an importer change together.
 
 import type {
   BaseDur,
@@ -224,25 +220,6 @@ function markStr(m: MarkBody): string {
   }
 }
 
-/**
- * Source positions for editors: with tags on, the writer brackets what a model object is written as in private-use
- * sentinels (`\uE000<n>\uE001 ... \uE002`, n indexing `keys`); `writeTextMap` strips them again and returns the ranges.
- */
-class Tags {
-  keys: string[] = [];
-  open(key: string): string {
-    this.keys.push(key);
-    return `\uE000${this.keys.length - 1}\uE001`;
-  }
-  tag(key: string, s: string): string {
-    return this.open(key) + s + Tags.close;
-  }
-  static close = '\uE002';
-}
-
-/** Wraps `s` in the text-map tag for `key` when a map is being built; otherwise returns `s` unchanged. */
-const tagged = (t: Tags | undefined, key: string, s: string): string => (t ? t.tag(key, s) : s);
-
 class VoiceWriter {
   out: string[] = [];
   lastBase: BaseDur | 0 = 0;
@@ -251,23 +228,14 @@ class VoiceWriter {
   home: string;
   /** Staff the following events are drawn on; changes are written as `\staff <id>` (cross-staff notes). */
   curStaff: string;
-  tags?: Tags;
-  at: { mi: number; staff: string; voice: number };
-  /** Index of the next event in the voice, counted as `flattenVoice` does (the address used by refs). */
-  evIdx = 0;
-  /** Current tuplet nesting depth. */
-  depth = 0;
-  constructor(home: string, at: { mi: number; staff: string; voice: number }, tags?: Tags) {
+  constructor(home: string) {
     this.home = this.curStaff = home;
-    this.at = at;
-    this.tags = tags;
   }
 
   /** The tokens written before an event: its marks, staff switch, slur starts, stem and the note options. */
-  private prefixTokens(e: Event, loc: { mi: number; staff: string; voice: number; idx: number }): string[] {
+  private prefixTokens(e: Event): string[] {
     const pre: string[] = [];
-    for (const [k, m] of (e.marks ?? []).entries())
-      pre.push(tagged(this.tags, refKey({ t: 'mark', ...loc, k }), markStr(m)));
+    for (const m of e.marks ?? []) pre.push(markStr(m));
     if ((e.staff ?? this.home) !== this.curStaff) {
       this.curStaff = e.staff ?? this.home;
       pre.push(`\\staff ${this.curStaff}`);
@@ -311,8 +279,7 @@ class VoiceWriter {
   }
 
   eventStr(e: Event): string {
-    const loc = { ...this.at, idx: this.evIdx++ };
-    const pre = this.prefixTokens(e, loc);
+    const pre = this.prefixTokens(e);
     const { core, tie } = this.coreAndTie(e);
     let arts = '';
     if (e.kind === 'note') {
@@ -332,7 +299,7 @@ class VoiceWriter {
     const slurEnd =
       (e.slurStop ?? []).map((i) => `)${idStr(i)}`).join('') +
       (e.lineStop ?? []).map((x) => (x.head === undefined ? `;${idStr(x.id)}` : '')).join('');
-    const toks = [...pre, tagged(this.tags, refKey({ t: 'ev', ...loc }), core + d + tie + arts + slurEnd)];
+    const toks = [...pre, core + d + tie + arts + slurEnd];
     // A slur start is glued to the token after it: `(f#2:16 ... d#2)`. Nothing that follows starts with
     // a digit, so an id like in `(2` cannot be mistaken for part of the next token.
     return toks.reduce(
@@ -350,10 +317,7 @@ class VoiceWriter {
         if (it.number === 'none') o.push('nonum');
         if (it.placement) o.push(it.placement);
         if (it.label !== undefined) o.push(`label=${it.label}`);
-        const key = refKey({ t: 'tuplet', ...this.at, idx: this.evIdx, depth: this.depth });
-        this.depth++;
-        this.group(`${it.actual}:${it.normal}${o.length ? `(${o.join(',')})` : ''}{`, '}', it.items, key);
-        this.depth--;
+        this.group(`${it.actual}:${it.normal}${o.length ? `(${o.join(',')})` : ''}{`, '}', it.items);
       } else if (isBeam(it)) this.group('[', ']', it.items);
       else if (isTremolo(it)) this.group(`trem${it.beams}{`, '}', it.items);
       else this.push(this.eventStr(it));
@@ -366,12 +330,12 @@ class VoiceWriter {
     } else this.out.push(tok);
   }
   /** A group is written without padding inside its delimiters: `3:2{c5:16 d5 e5}`. */
-  group(open: string, close: string, items: Item[], key?: string): void {
-    this.push(this.tags && key ? this.tags.open(key) + open : open);
+  group(open: string, close: string, items: Item[]): void {
+    this.push(open);
     this.glue = true;
     this.items(items);
     this.glue = false;
-    this.out[this.out.length - 1] += close + (this.tags && key ? Tags.close : '');
+    this.out[this.out.length - 1] += close;
   }
 }
 
@@ -413,13 +377,11 @@ function graceStrs(gs: Grace[]): string[] {
 }
 
 /** Writes the voice lines of one staff-measure, one per voice, into `lines`. */
-function writeStaffMeasure(sm: StaffMeasure, sid: string, mi: number, lines: string[], tags?: Tags): void {
+function writeStaffMeasure(sm: StaffMeasure, sid: string, lines: string[]): void {
   for (const v of sm.voices) {
-    const at = { mi, staff: sid, voice: v.id };
-    const w = new VoiceWriter(sid, at, tags);
+    const w = new VoiceWriter(sid);
     w.items(v.items);
-    for (const [k, m] of (v.end ?? []).entries())
-      w.out.push(tagged(tags, refKey({ t: 'mark', ...at, idx: -1, k }), markStr(m)));
+    for (const m of v.end ?? []) w.out.push(markStr(m));
     lines.push(`  ${sid}.${v.id}: ${w.out.join(' ')}`);
   }
 }
@@ -441,11 +403,8 @@ function parseLabels(o: Record<string, string>): Partial<Score['page']> {
   return out;
 }
 
-/**
- * Writes the whole score; with `tags` the output also carries the markers from which `writeTextMap` derives the
- * places of the model objects.
- */
-function write(score: Score, tags?: Tags): string {
+/** Writes a score in the text format (see FORMAT.md). The inverse of `parseText`. */
+export function writeText(score: Score): string {
   const L: string[] = [];
   L.push('# music typesetter score');
   const { meta, page } = score;
@@ -470,44 +429,13 @@ function write(score: Score, tags?: Tags): string {
     if (m.barline) h.push(`barline=${m.barline}`);
     if (m.repeatStart) h.push('start=repeat');
     if (m.ending) h.push(`ending=${m.ending.join(',')}`);
-    const first = L.length;
     L.push(h.join(' '));
     for (const s of score.staves) {
       const sm = m.staves[s.id];
-      if (sm) writeStaffMeasure(sm, s.id, mi, L, tags);
-    }
-    if (tags) {
-      L[first] = tags.open(refKey({ t: 'measure', mi })) + L[first];
-      L[L.length - 1] += Tags.close;
+      if (sm) writeStaffMeasure(sm, s.id, L);
     }
   });
   return `${L.join('\n')}\n`;
-}
-
-/** Writes a score in the text format (see FORMAT.md). The inverse of `parseText`. */
-export function writeText(score: Score): string {
-  return write(score);
-}
-
-/** The text and where each model object sits in it: `refKey` (see editor/addr.ts) -> [from, to) offsets. */
-export function writeTextMap(score: Score): { text: string; ranges: Map<string, [number, number][]> } {
-  const tags = new Tags();
-  const raw = write(score, tags);
-  const ranges = new Map<string, [number, number][]>();
-  const stack: { key: string; from: number }[] = [];
-  let text = '';
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw[i];
-    if (c === '\uE000') {
-      const j = raw.indexOf('\uE001', i);
-      stack.push({ key: tags.keys[Number(raw.slice(i + 1, j))], from: text.length });
-      i = j;
-    } else if (c === '\uE002') {
-      const { key, from } = must(stack.pop());
-      (ranges.get(key) ?? must(ranges.set(key, []).get(key))).push([from, text.length]);
-    } else text += c;
-  }
-  return { text, ranges };
 }
 
 // Parsing: `parse` turns the text back into a Score.

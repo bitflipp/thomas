@@ -1,6 +1,6 @@
 // Keyboard shortcuts (the list shown to the user is in Shortcuts.tsx; keep the two in step).
-// `installKeys` adds one global listener that ignores keys while the user types in an input or in the
-// text pane's editor. The clipboard for copy/paste is kept here as plain events, not in the system clipboard.
+// `installKeys` adds one global listener that ignores keys while the user types in an input.
+// The clipboard for copy/paste is kept here as plain events, not in the system clipboard.
 
 import { batch } from '@preact/signals';
 import type { Ref } from '../src/editor/addr.ts';
@@ -70,14 +70,7 @@ let clip: { events: C.Clip } | { marks: MarkBody[] } | { measures: C.MeasureClip
 /** Whether the key event comes from a text input, where shortcuts must not fire. */
 function typing(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  return (
-    !!t &&
-    (t.tagName === 'INPUT' ||
-      t.tagName === 'TEXTAREA' ||
-      t.tagName === 'SELECT' ||
-      t.isContentEditable ||
-      !!t.closest?.('.cm-editor'))
-  );
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 }
 
 /** Copies the selected events, or else the selected dynamics, text and tempo marks; false if neither is selected. */
@@ -189,9 +182,6 @@ function onViewShortcut(e: KeyboardEvent): boolean {
     return true;
   }
   switch (e.key.toLowerCase()) {
-    case 'e':
-      toggleMode('text');
-      break;
     case '+':
     case '=':
       if (showExpression.peek()) zoomRoll(ZOOM_STEP);

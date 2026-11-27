@@ -352,17 +352,6 @@ button.mini {
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
-/* In the Text mode the score collapses the same way and the text takes the whole width. */
-.scorecol.tmax {
-  flex: 0 0 0;
-  overflow: hidden;
-  visibility: hidden;
-}
-.scorecol.tmax + .textpane {
-  flex: 1;
-  width: auto;
-  border-left: none;
-}
 .modal .prompt {
   display: flex;
   flex-direction: column;
@@ -673,45 +662,6 @@ button.mini {
   font-variant-numeric: tabular-nums;
 }
 
-.textpane {
-  width: 40%;
-  min-width: var(--w-pane);
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--line);
-  background: var(--panel);
-}
-.textpane .cm-host {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-.textpane .cm-editor {
-  height: 100%;
-}
-.textpane .cm-ref-sel {
-  background: rgba(47, 111, 237, 0.28);
-}
-.textpane .cm-ref-dep {
-  background: rgba(245, 159, 0, 0.32);
-}
-.textpane .cm-scroller {
-  font:
-    var(--fs-sm) / 1.45 ui-monospace,
-    monospace;
-}
-.diag {
-  padding: var(--sp-2) var(--sp-3);
-  border-top: 1px solid var(--line);
-  color: var(--err);
-  font:
-    var(--fs-sm) ui-monospace,
-    monospace;
-  white-space: pre-wrap;
-  max-height: 25%;
-  overflow: auto;
-}
-
 .toast {
   position: fixed;
   left: 50%;
@@ -731,7 +681,6 @@ button.mini {
   .toolbar,
   .palette,
   .properties,
-  .textpane,
   .expression,
   .toast,
   .overlay,

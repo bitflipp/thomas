@@ -16,7 +16,7 @@ import type { Engraved, EngraveOptions } from '../src/engrave/system.ts';
 import { createEngraveCache, engrave } from '../src/engrave/system.ts';
 import type { BaseDur, Clef, Pitch, Score } from '../src/model.ts';
 import { flattenVoice, validate } from '../src/model.ts';
-import { parseText, writeText, writeTextMap } from '../src/textformat.ts';
+import { parseText, writeText } from '../src/textformat.ts';
 
 // The document: the score signal with its undo/redo history, the file name and dirty flag, toast
 // messages, and the functions that change the score (`commit`, `run`, `undo`, `redo`, `load`).
@@ -177,10 +177,10 @@ export const shownZoom = signal(1); // This is the zoom the pages are displayed 
 export const fit = signal(true); // When set, the pages are fitted to the pane width.
 export const showProperties = signal(true);
 
-/** What the main area shows: the score (with the palette and Properties), the Expression view, or the score as text. */
-export type Mode = 'score' | 'expression' | 'text';
+/** What the main area shows: the score (with the palette and Properties) or the Expression view. */
+export type Mode = 'score' | 'expression';
 
-/** The mode of the main area, chosen in the toolbar (Ctrl Space or Ctrl M: Expression, Ctrl E: Text). */
+/** The mode of the main area, chosen in the toolbar (Ctrl Space or Ctrl M: Expression). */
 export const mode = signal<Mode>('score');
 
 /** Whether the Expression view is shown in place of the score. */
@@ -475,9 +475,3 @@ effect(() => {
     }
   }, 800);
 });
-
-/** The score as text, with the places of its parts (for showing the selection there). */
-export const textMap = computed(() => writeTextMap(score.value));
-
-export const textOf = computed(() => textMap.value.text);
-export { parseText, validate };

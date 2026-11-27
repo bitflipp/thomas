@@ -464,7 +464,7 @@ export function ScorePane() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // Coming back from the Expression or the Text mode, the score is scrolled so that the selection is in the middle.
+  // Coming back from the Expression mode, the score is scrolled so that the selection is in the middle.
   const away = mode.value !== 'score';
   useLayoutEffect(() => {
     if (away) return;

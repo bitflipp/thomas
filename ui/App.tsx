@@ -1,10 +1,9 @@
 // The application shell: the toolbar (file, playback, undo, the controls of the mode, the mode selector) and the main
-// area of the mode (`mode` in state.ts): Score (palette, score pane, Properties), Expression or Text, each over the
-// whole width. It owns file handling (open/save text through the native dialogs, MusicXML import, PDF export) and
+// area of the mode (`mode` in state.ts): Score (palette, score pane, Properties) or Expression, each over the whole
+// width. It owns file handling (open/save text through the native dialogs, MusicXML import, PDF export) and
 // otherwise only wires the panes to the signals in state.ts.
 
 import { computed, signal } from '@preact/signals';
-import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { importMusicXml } from '../src/musicxml.ts';
 import { writeText } from '../src/textformat.ts';
@@ -54,7 +53,6 @@ import {
 } from './state.ts';
 
 const viewOpen = signal(false);
-const TextPane = lazy(() => import('./TextPane.tsx').then((m) => ({ default: m.TextPane })));
 
 /** Saves the score to its file, or asks for one when it has none yet (or when `as` is set). */
 async function saveFile(as = false) {
@@ -188,7 +186,6 @@ const MODES: { mode: Mode; label: string; title: string }[] = [
     label: 'Expression',
     title: 'How the piece is played: velocities, timing, tempo and pedals (Ctrl Space)',
   },
-  { mode: 'text', label: 'Text', title: 'The score as text (Ctrl E)' },
 ];
 
 /** The toolbar: file, playback, undo, the controls of the mode (zoom, menus, tools), engraver errors, mode selector and help. */
@@ -357,17 +354,12 @@ export function App() {
         {/* The palette and Properties act on the score; the other modes take the whole width. The score pane stays
             mounted (collapsed) so that its scroll position survives. */}
         {m === 'score' && <Palette />}
-        <div class={`scorecol${m === 'expression' ? ' xmax' : m === 'text' ? ' tmax' : ''}`}>
+        <div class={`scorecol${m === 'expression' ? ' xmax' : ''}`}>
           <ScorePane />
           {m === 'expression' && <Expression />}
-          {m !== 'text' && <Overview />}
+          <Overview />
         </div>
         {m === 'score' && showProperties.value && <Properties />}
-        {m === 'text' && (
-          <Suspense fallback={null}>
-            <TextPane />
-          </Suspense>
-        )}
       </div>
       <Shortcuts />
       {tst && (
