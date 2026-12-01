@@ -1,8 +1,8 @@
 // Human-readable text format <-> Score. See FORMAT.md for the grammar.
 //
-// Writer and parser are exact inverses: write(parse(text)) == text for text the writer produced, and
-// parse(write(score)) deep-equals the score (test/roundtrip.test.ts). Any new model field therefore
-// needs a writer branch, a parser branch and an importer change together.
+// Writer and parser are exact inverses: writeText(parseText(text)) == text for text the writer produced,
+// and parseText(writeText(score)) deep-equals the score (test/roundtrip.test.ts). Any new model field
+// therefore needs a writer branch, a parser branch and an importer change together.
 
 import type {
   BaseDur,
@@ -59,7 +59,7 @@ const DYNAMICS = new Set([
   'z',
 ]);
 
-// Writing: `write` turns a Score into text. It must stay the exact inverse of `parse` below (the
+// Writing: `writeText` turns a Score into text. It must stay the exact inverse of `parseText` below (the
 // round-trip test checks both directions), so every model field is written here and read there.
 
 /** Parses a position in quarter notes, an integer or a fraction like `3/2`; it must land on a whole tick. */
@@ -220,11 +220,17 @@ function markStr(m: MarkBody): string {
   }
 }
 
+/**
+ * Writes the items of one voice line into `out`, one token per event or group. It carries what the format leaves
+ * implicit between tokens: the sticky base duration (`lastBase`) and the staff of cross-staff notes (`curStaff`).
+ */
 class VoiceWriter {
   out: string[] = [];
+  /** Base value of the previous event, 0 before the first; the next one omits its base when it is the same. */
   lastBase: BaseDur | 0 = 0;
   /** The next token continues the previous one without a space (just inside the delimiters of a group). */
   glue = false;
+  /** The staff the voice belongs to, where events without `staff` are drawn. */
   home: string;
   /** Staff the following events are drawn on; changes are written as `\staff <id>` (cross-staff notes). */
   curStaff: string;
@@ -278,6 +284,7 @@ class VoiceWriter {
     return { core: `<${ps.map((x, i) => x + tieStr(e.pitches[i]) + heads(i)).join(' ')}>`, tie: '' };
   }
 
+  /** One event as a token (or a few glued ones): prefix marks and options, pitches, duration, ties, ornaments, ends. */
   eventStr(e: Event): string {
     const pre = this.prefixTokens(e);
     const { core, tie } = this.coreAndTie(e);
@@ -308,6 +315,7 @@ class VoiceWriter {
     );
   }
 
+  /** Writes a list of items, descending into tuplets, beam groups and tremolos. */
   items(items: Item[]): void {
     for (const it of items) {
       if (isTuplet(it)) {
@@ -323,6 +331,7 @@ class VoiceWriter {
       else this.push(this.eventStr(it));
     }
   }
+  /** Appends a token, or glues it to the last one right after a group's opening delimiter. */
   push(tok: string): void {
     if (this.glue) {
       this.out[this.out.length - 1] += tok;
@@ -438,7 +447,7 @@ export function writeText(score: Score): string {
   return `${L.join('\n')}\n`;
 }
 
-// Parsing: `parse` turns the text back into a Score.
+// Parsing: `parseText` turns the text back into a Score.
 // A hand-written scanner over the text, one voice line at a time; errors carry the line (`where`).
 
 class Scanner {

@@ -1,9 +1,9 @@
 // Addresses: stable ways to name things in a Score across edits.
 //
 // Immer replaces model objects on every edit, so UI state (selection, hover) cannot hold on to
-// events or marks themselves. It holds a `Ref` instead: measure index,
-// staff id, voice id and the flat event index within the voice, which survive an edit that does not
-// restructure that voice. `indexScore` goes from objects to addresses and the `*Of` functions back.
+// events or marks themselves. It holds a `Ref` instead: measure index, staff id, voice id and the
+// flat event index within the voice, which survive an edit that does not restructure that voice.
+// `indexScore` goes from objects to addresses and the `*Of` functions back.
 
 import type { Event, Mark, Measure, Score, TupletGroup, Voice } from '../model.ts';
 

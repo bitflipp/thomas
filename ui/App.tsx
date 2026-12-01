@@ -243,7 +243,7 @@ function Toolbar() {
           )}
         </button>
       </PortMenu>
-      {/* Note entry from a MIDI keyboard is for the score; the other modes leave it out. */}
+      {/* Note entry from a MIDI keyboard is for the score; the Expression mode leaves it out. */}
       {m === 'score' && (
         <PortMenu
           heading="MIDI input"
@@ -351,7 +351,7 @@ export function App() {
     <div class="app">
       <Toolbar />
       <div class="main">
-        {/* The palette and Properties act on the score; the other modes take the whole width. The score pane stays
+        {/* The palette and Properties act on the score; the Expression mode takes the whole width. The score pane stays
             mounted (collapsed) so that its scroll position survives. */}
         {m === 'score' && <Palette />}
         <div class={`scorecol${m === 'expression' ? ' xmax' : ''}`}>
