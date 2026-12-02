@@ -8,7 +8,7 @@ TypeScript runs directly on Node (≥ 22.18, type stripping; no build step); `ts
 
 ```
 npm test                                          # all tests (node --test test/)
-npm run lint                                      # biome check (format + lint + import order, all rules are errors) + tools/blanklines.ts + tsc --noEmit
+npm run lint                                      # biome check (format + lint + import order, all rules are errors) + tsc --noEmit
 npm run typecheck                                 # tsc --noEmit alone (tsconfig.json; strict, nothing is emitted)
 npm run lint:fix                                  # apply safe fixes, formatting and missing blank lines
 node --test --test-name-pattern="ledger" test/    # a single test by name
@@ -24,8 +24,6 @@ npm run app                                       # build and start the desktop 
 just install-desktop                              # build the app and install a GNOME launcher + icon under ~/.local/share (points at this checkout)
 npm run icon                                      # regenerate build/icon.svg + icon.png (tools/make-icon.ts)
 ```
-
-`tools/blanklines.ts` checks the blank lines Biome does not (see Comment and blank-line style below); `lint:fix` repairs them.
 
 Biome enforces the type-stripping constraints (`noEnum`, `noParameterProperties`, `useImportType`) and bans `!` non-null assertions: use `must(x)` from `src/util.ts` (throws on a violated invariant). `noDelete`, `noParameterAssign` and `useDefaultSwitchClause` are off on purpose (optional model fields must be absent, not `undefined`; numeric code reassigns parameters; switches are checked by the types).
 
@@ -107,7 +105,6 @@ Pipeline: text/MusicXML → `Score` model → `prepare` → per-measure spacing 
 - Comments on functions (declarations, and arrow functions bound to a `const`) use `/** ... */`, not `//`. A `//` comment is for explaining code inside a body or for a section.
 - No `// ---- name ---` banner headers. A section of a file starts with a plain `//` comment of a few lines that says what the section is for and how it relates to the rest, followed by a blank line, so that it cannot be mistaken for the doc comment of the first function below it.
 - A file starts with a header comment (what the module is for, how it fits the pipeline), then a blank line, then the imports.
-- Blank lines on the top level of a file (checked by `tools/blanklines.ts`, part of `npm run lint`): items are separated by exactly one blank line, except a run of one-line declarations without comments (imports, constants, type aliases); a doc comment sits directly above its declaration; a `/** */` comment is never left standing alone. Biome already collapses repeated blank lines and cleans up the edges of blocks; blank lines inside functions and classes are not checked.
 
 ## Commits
 
