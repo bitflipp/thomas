@@ -13,7 +13,7 @@ import { oid, tagFrom } from './scene.ts';
 import { clefGlyph, courtesyRoom, drawCourtesyTime, drawMidSystemChanges, drawSystemStart } from './signatures.ts';
 import { DOUBLE_BAR_GAP } from './spacing.ts';
 import { placeStaves, STAFF_HEIGHT } from './staffgap.ts';
-import { drawStaffLabels } from './stafflabels.ts';
+import { braceGeometry, drawStaffLabels } from './stafflabels.ts';
 
 const sm = loadSmufl();
 
@@ -221,9 +221,8 @@ function drawGroupBrackets(P: Prim[], ctx: SysCtx): void {
       P.push({ t: 'line', x1: -0.8, x2: -0.8, y1: y0 - 0.2, y2: y1 + 0.2, w, k: 'brace', o: oid({}) });
       continue;
     }
+    const { sx, sy } = braceGeometry(y1 - y0);
     const b = sm.bbox('brace');
-    const sy = (y1 - y0) / (b.y1 - b.y0);
-    const sx = Math.min(3.2, 0.75 * sy);
     // The glyph origin is at the bottom of the brace in SMuFL, with the outline extending upwards:
     // place it so that its top edge matches the top of the first staff.
     P.push({ t: 'glyph', name: 'brace', x: -0.35 - b.x1 * sx, y: y1 + b.y0 * sy, sx, sy, k: 'brace', o: oid({}) });
