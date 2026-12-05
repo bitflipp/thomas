@@ -34,6 +34,7 @@ let access: MIDIAccess | null = null;
 let seqCache: ReturnType<typeof buildSequence> | undefined;
 
 let seqOf: Score | undefined;
+/** The channel choice `seqCache` was built with, so that changing it rebuilds the sequence. */
 let seqOne = true;
 
 /** The playback sequence of the current score, rebuilt only when the score object or the channel choice changed. */
@@ -277,6 +278,7 @@ export function chooseOutput(id: string): void {
 /** An edit (or another channel choice) while playing: rebuild the sequence and carry on from the same place; otherwise just keep the position valid. */
 effect(() => {
   const s = score.value;
+  // Read only to subscribe: another channel choice rebuilds the sequence like an edit.
   oneChannel.value;
   if (!playing.peek()) {
     playTick.value = Math.max(0, Math.min(startsOf(s).total, playTick.peek()));
