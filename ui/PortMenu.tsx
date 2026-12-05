@@ -1,10 +1,11 @@
 // The MIDI port choosers of the toolbar: a button (Play, MIDI in) joined to a ▾ that opens a popover with the ports as
 // radio buttons. A right click on the main button opens it too. Opening asks for MIDI access (`onOpen`), so the list
-// is there before anything was played; the toolbar itself never changes when ports come and go.
+// is there before anything was played; the toolbar itself never changes when ports come and go. `options` (settings of
+// the port, such as the MIDI channel) go under the list.
 
 import { useEffect, useState } from 'preact/hooks';
 
-/** A split button: `children` is the main button, the ▾ beside it opens the list of `ports` under `heading`. */
+/** A split button: `children` is the main button, the ▾ beside it opens the list of `ports` under `heading`, then `options`. */
 export function PortMenu({
   children,
   heading,
@@ -13,6 +14,7 @@ export function PortMenu({
   onPick,
   onOpen,
   empty,
+  options,
 }: {
   children: preact.ComponentChildren;
   heading: string;
@@ -21,6 +23,7 @@ export function PortMenu({
   onPick: (id: string) => void;
   onOpen: () => void;
   empty: string;
+  options?: preact.ComponentChildren;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -73,6 +76,7 @@ export function PortMenu({
               {p.name}
             </label>
           ))}
+          {options}
         </div>
       )}
     </div>

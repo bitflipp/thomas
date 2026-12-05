@@ -7,7 +7,9 @@
 // (a head's shift moves its attack in milliseconds), plus the pedals, sorted by time. The pedals come
 // only from the score's performance (`Score.performance`): the pedal marks of the notation are never
 // played. Every staff gets its own MIDI channel (`channelOf`), so a synth can give the staves
-// different instruments.
+// different instruments, unless `oneChannel` puts them all on channel 1, which is the only one most digital
+// pianos play. The in-between steps of a pedal ramp are thinned to one per `STEP_INTERVAL` per controller, since
+// a hardware instrument cannot take thousands of controller messages a second and falls behind.
 
 import { keyAlter } from '../engrave/prep.ts';
 
@@ -133,6 +135,17 @@ interface Control {
   tick: number;
   cc: number;
   value: number;
+  /** An in-between step of a ramp, which may be left out when it comes too soon after the one before. */
+  step?: boolean;
+}
+
+/** The shortest time between two in-between steps of a pedal ramp on one controller, in seconds. */
+const STEP_INTERVAL = 0.03;
+
+/** How a score is played. */
+export interface SequenceOptions {
+  /** Every staff on MIDI channel 1 (index 0) instead of one channel per staff. */
+  oneChannel?: boolean;
 }
 
 /** Absolute tick of each measure start, and the length of the piece. */
@@ -657,8 +670,13 @@ function toMessages(notes: Note[], controls: Control[], tickToSec: (tick: number
     evs.push({ sec: on, order: 2, bytes: [0x90 | n.ch, n.midi, n.vel] });
     evs.push({ sec: off, order: 0, bytes: [0x80 | n.ch, n.midi, 0] });
   }
-  for (const c of controls)
-    for (const ch of used) evs.push({ sec: tickToSec(c.tick), order: 1, bytes: [0xb0 | ch, c.cc, c.value] });
+  const lastSent = new Map<number, number>();
+  for (const c of controls) {
+    const sec = tickToSec(c.tick);
+    if (c.step && sec - (lastSent.get(c.cc) ?? Number.NEGATIVE_INFINITY) < STEP_INTERVAL) continue;
+    lastSent.set(c.cc, sec);
+    for (const ch of used) evs.push({ sec, order: 1, bytes: [0xb0 | ch, c.cc, c.value] });
+  }
   evs.sort((a, b) => a.sec - b.sec || a.order - b.order);
   return { msgs: evs.map(({ sec, bytes }) => ({ sec, bytes })), channels: [...used].sort((a, b) => a - b) };
 }
@@ -675,7 +693,7 @@ function pedalControls(score: Score, measureStart: number[], total: number): Con
   const pts = (c: CurvePoint[] | undefined): CurvePt[] =>
     (c ?? []).map((p) => ({ tick: absoluteTick(p.pos, measureStart, total), value: p.value }));
   const sustain = rampEvents(pts(perf?.sustain));
-  for (const e of sustain) controls.push({ tick: e.tick, cc: 64, value: e.value });
+  for (const e of sustain) controls.push({ tick: e.tick, cc: 64, value: e.value, ...(e.step ? { step: true } : {}) });
   if (sustain.length && sustain[sustain.length - 1].value > 0) controls.push({ tick: total, cc: 64, value: 0 });
   for (const r of perf?.soft ?? []) {
     controls.push({ tick: absoluteTick(r.from, measureStart, total), cc: 67, value: 127 });
@@ -686,9 +704,10 @@ function pedalControls(score: Score, measureStart: number[], total: number): Con
 
 /**
  * Turns a score into timed MIDI messages (see `Sequence`): the notes of every staff on its own channel, the
- * pedals of the performance and the tempo map (with the performance's tempo curve).
+ * pedals of the performance and the tempo map (with the performance's tempo curve). `opts.oneChannel` puts every
+ * staff on channel 1.
  */
-export function buildSequence(score: Score): Sequence {
+export function buildSequence(score: Score, opts: SequenceOptions = {}): Sequence {
   const { measureStart, total } = measureStarts(score);
   const curve = (score.performance?.tempo ?? []).map((p) => ({
     tick: absoluteTick(p.pos, measureStart, total),
@@ -697,7 +716,7 @@ export function buildSequence(score: Score): Sequence {
   const tempo = tempoMap(score, measureStart, curve);
   const notes: Note[] = [];
   score.staves.forEach((staff, si) => {
-    const ch = channelOf(si);
+    const ch = opts.oneChannel ? 0 : channelOf(si);
     const sp: StaffPlayback = {
       ch,
       notes,

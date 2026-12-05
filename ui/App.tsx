@@ -20,7 +20,7 @@ import { Overview } from './Overview.tsx';
 import { Palette } from './Palette.tsx';
 import { PortMenu } from './PortMenu.tsx';
 import { Properties } from './Properties.tsx';
-import { chooseOutput, listOutputs, midiOut, midiPorts, playing, toggle } from './player.ts';
+import { chooseOutput, listOutputs, midiOut, midiPorts, oneChannel, playing, toggle } from './player.ts';
 import { ScorePane } from './ScorePane.tsx';
 import { Shortcuts, showHelp } from './Shortcuts.tsx';
 import type { Mode } from './state.ts';
@@ -224,6 +224,21 @@ function Toolbar() {
         onPick={chooseOutput}
         onOpen={listOutputs}
         empty="None found. Start a synthesizer (e.g. FluidSynth)."
+        options={
+          <label
+            class="option"
+            title="Most digital pianos play only channel 1; off, each staff gets its own channel (for a synthesizer with a different sound per staff)"
+          >
+            <input
+              type="checkbox"
+              checked={oneChannel.value}
+              onChange={(e) => {
+                oneChannel.value = e.currentTarget.checked;
+              }}
+            />{' '}
+            All staves on channel 1
+          </label>
+        }
       >
         <button
           type="button"

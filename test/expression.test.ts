@@ -100,16 +100,21 @@ test('the pedal marks of the notation are not played', () => {
   assert.equal(kind(s, 0xb0).length, 0);
 });
 
-test('the sustain curve sends CC64 on every channel in use, ramps in steps and lets go at the end', () => {
+test('the sustain curve sends CC64 on every channel in use, ramps in steps (at most one per 30 ms) and lets go at the end', () => {
   const s = buildSequence(
     parseText(
       `page 210x297 margin=10 space=1.75\nstaff a clef=G2\nstaff b clef=F4\nsustain m1@0=0 m1@1=1 m1@2=0.5\n\nm1 time=4/4 key=0\n  a.1: c5:1\n  b.1: c3:1\n`,
     ),
   );
   const cc = kind(s, 0xb0).filter((m) => m.bytes[1] === 64 && m.bytes[0] === 0xb0);
-  assert.ok(cc.length > 120, 'the rise from 0 to 127 is sent in steps');
   assert.equal(kind(s, 0xb0).filter((m) => m.bytes[0] === 0xb1).length, cc.length);
-  const rise = cc.filter((m) => m.sec < 0.5 + 1e-9).map((m) => m.bytes[2]);
+  const riseMsgs = cc.filter((m) => m.sec < 0.5 + 1e-9);
+  const rise = riseMsgs.map((m) => m.bytes[2]);
+  assert.ok(rise.length > 10, 'the rise from 0 to 127 is sent in steps');
+  assert.ok(
+    riseMsgs.slice(1, -1).every((m, i) => i === 0 || m.sec - riseMsgs[i].sec >= 0.03 - 1e-9),
+    'the steps are thinned so that a hardware instrument keeps up',
+  );
   assert.equal(rise[0], 0);
   assert.equal(rise[rise.length - 1], 127);
   assert.ok(rise.every((v, i) => i === 0 || v > rise[i - 1]));
@@ -118,6 +123,21 @@ test('the sustain curve sends CC64 on every channel in use, ramps in steps and l
   assert.ok(Math.abs(last.sec - 2) < 1e-9);
   const heldAt = cc.filter((m) => Math.abs(m.sec - 1) < 1e-9);
   assert.equal(heldAt.at(-1)?.bytes[2], 64);
+});
+
+test('oneChannel puts every staff on channel 1, the pedal too, and a unison of both staves is struck once', () => {
+  const s = buildSequence(
+    parseText(
+      `page 210x297 margin=10 space=1.75\nstaff a clef=G2\nstaff b clef=F4\nsustain m1@0=1 m1@1=0\n\nm1 time=4/4 key=0\n  a.1: c4:1\n  b.1: c4:2 c3:2\n`,
+    ),
+    { oneChannel: true },
+  );
+  assert.deepEqual(s.channels, [0]);
+  assert.ok(s.msgs.every((m) => (m.bytes[0] & 0x0f) === 0));
+  assert.deepEqual(
+    kind(s, 0x90).map((m) => m.bytes[1]),
+    [60, 48],
+  );
 });
 
 test('a pedal change comes before the attack it is meant for, a release after the note it follows', () => {

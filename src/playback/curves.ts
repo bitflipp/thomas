@@ -101,14 +101,16 @@ export function linearAt(pts: CurvePt[], tick: number, fallback: number): number
 /**
  * The controller events of a straight-line curve with values 0 to 1, as (tick, value 0..127): the points, and
  * between two points one event for each step of the controller that the line crosses, so that a slow ramp is
- * not played as a single jump. An event that repeats the value before it is left out.
+ * not played as a single jump; those in-between events carry `step`, so that a receiver too slow for all of them
+ * can be sent fewer. An event that repeats the value before it is left out.
  */
-export function rampEvents(pts: CurvePt[]): { tick: number; value: number }[] {
-  const out: { tick: number; value: number }[] = [];
+export function rampEvents(pts: CurvePt[]): { tick: number; value: number; step?: boolean }[] {
+  const out: { tick: number; value: number; step?: boolean }[] = [];
   const cc = (v: number) => Math.max(0, Math.min(127, Math.round(v * 127)));
-  const push = (tick: number, value: number) => {
+  const push = (tick: number, value: number, step: boolean) => {
     const v = cc(value);
-    if (out.length === 0 || out[out.length - 1].value !== v) out.push({ tick, value: v });
+    if (out.length === 0 || out[out.length - 1].value !== v)
+      out.push(step ? { tick, value: v, step } : { tick, value: v });
   };
   pts.forEach((p, i) => {
     if (i > 0) {
@@ -116,10 +118,10 @@ export function rampEvents(pts: CurvePt[]): { tick: number; value: number }[] {
       const steps = Math.abs(cc(p.value) - cc(p0.value));
       for (let s = 1; s < steps; s++) {
         const f = s / steps;
-        push(p0.tick + (p.tick - p0.tick) * f, p0.value + (p.value - p0.value) * f);
+        push(p0.tick + (p.tick - p0.tick) * f, p0.value + (p.value - p0.value) * f, true);
       }
     }
-    push(p.tick, p.value);
+    push(p.tick, p.value, false);
   });
   return out;
 }

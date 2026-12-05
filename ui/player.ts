@@ -3,7 +3,8 @@
 // The score is turned into a timed message list once (src/playback/sequence.ts). A timer then
 // sends every message due within the next LOOKAHEAD seconds with an exact `timestamp`, so that
 // timing comes from the MIDI stack rather than from setInterval jitter. There is no built-in synth:
-// sound comes from whichever Web MIDI output the user picked (the menu of the Play button, PortMenu.tsx).
+// sound comes from whichever Web MIDI output the user picked (the menu of the Play button, PortMenu.tsx), which also
+// chooses whether every staff goes to channel 1 (`oneChannel`), as most digital pianos play only that channel.
 
 import { computed, effect, signal } from '@preact/signals';
 
@@ -21,6 +22,9 @@ export const playTick = signal(0);
 export const midiPorts = signal<{ id: string; name: string }[]>([]);
 export const midiOut = signal<string | null>(null);
 
+/** Every staff on MIDI channel 1 instead of one channel per staff (on by default: a digital piano plays only channel 1). */
+export const oneChannel = signal(true);
+
 const LOOKAHEAD = 0.12;
 const LEAD_IN = 0.06;
 const POLL_MS = 25;
@@ -30,13 +34,16 @@ let access: MIDIAccess | null = null;
 let seqCache: ReturnType<typeof buildSequence> | undefined;
 
 let seqOf: Score | undefined;
+let seqOne = true;
 
-/** The playback sequence of the current score, rebuilt only when the score object changed. */
+/** The playback sequence of the current score, rebuilt only when the score object or the channel choice changed. */
 function currentSeq(): ReturnType<typeof buildSequence> {
   const s = score.peek();
-  if (!seqCache || seqOf !== s) {
-    seqCache = buildSequence(s);
+  const one = oneChannel.peek();
+  if (!seqCache || seqOf !== s || seqOne !== one) {
+    seqCache = buildSequence(s, { oneChannel: one });
     seqOf = s;
+    seqOne = one;
   }
   return seqCache;
 }
@@ -67,9 +74,18 @@ let sounding = false;
 
 try {
   midiOut.value = localStorage.getItem('thomas.midiOut');
+  oneChannel.value = localStorage.getItem('thomas.oneChannel') !== 'no';
 } catch {
   /* storage unavailable */
 }
+
+oneChannel.subscribe((one) => {
+  try {
+    localStorage.setItem('thomas.oneChannel', one ? 'yes' : 'no');
+  } catch {
+    /* ignore */
+  }
+});
 
 midiOut.subscribe((id) => {
   try {
@@ -136,11 +152,11 @@ export function preview(midi: number): void {
 /** The score time in seconds that is being heard now. */
 const nowSec = (): number => sec0 + (performance.now() - wall0) / 1000;
 
-/** Releases the sustain pedal (CC64) and stops all notes (CC123) on every channel, so a stop never leaves hanging notes. */
+/** Releases the sustain pedal (CC64) and stops all notes (CC123) on every channel of the sequence being heard, so a stop never leaves hanging notes. */
 function silence(): void {
   const out = outPort();
-  if (!(out && sounding)) return;
-  for (const ch of currentSeq().channels) {
+  if (!(out && sounding && seqCache)) return;
+  for (const ch of seqCache.channels) {
     out.send([0xb0 | ch, 64, 0]);
     out.send([0xb0 | ch, 123, 0]);
   }
@@ -258,9 +274,10 @@ export function chooseOutput(id: string): void {
   if (was) void play();
 }
 
-/** An edit while playing: rebuild the sequence and carry on from the same place; otherwise just keep the position valid. */
+/** An edit (or another channel choice) while playing: rebuild the sequence and carry on from the same place; otherwise just keep the position valid. */
 effect(() => {
   const s = score.value;
+  oneChannel.value;
   if (!playing.peek()) {
     playTick.value = Math.max(0, Math.min(startsOf(s).total, playTick.peek()));
     return;
