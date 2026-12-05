@@ -129,7 +129,12 @@ export function locate(cx: number, cy: number): Where | undefined {
 function placeInView(ref: Ref): { box: Element; y0: number; y1: number } | undefined {
   const key = refKey(ref);
   const res = engraved.peek();
-  const t = hit.peek()?.targets.find((x) => refKey(x.ref) === key);
+  const targets = hit.peek()?.targets;
+  const t =
+    targets?.find((x) => refKey(x.ref) === key) ??
+    (ref.t === 'ev' && ref.pi !== undefined
+      ? targets?.find((x) => refKey(x.ref) === refKey({ ...ref, pi: undefined } as Ref))
+      : undefined);
   const pg = t && pageEls[t.page];
   const box = pg?.closest('.scroll');
   if (!(t && res && pg && box)) return undefined;

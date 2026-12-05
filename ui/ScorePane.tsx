@@ -464,13 +464,21 @@ export function ScorePane() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // Coming back from the Expression mode, the score is scrolled so that the selection is in the middle.
+  // Coming back from the Expression mode, the score is scrolled so that the selection is in the middle. The collapsed
+  // pane measures 0 wide, so the pages are laid out at the real width only after the resize observer has reported it:
+  // the scroll is then done again (once) with the sizes that stay.
   const away = mode.value !== 'score';
+  const pending = useRef(false);
   useLayoutEffect(() => {
-    if (away) return;
+    if (away) {
+      pending.current = true;
+      return;
+    }
+    if (!pending.current) return;
     const first = selection.peek()[0];
     if (first) reveal(first, true);
-  }, [away]);
+    if (box.current && box.current.clientWidth === paneW) pending.current = false;
+  }, [away, paneW]);
   useEffect(() => {
     // Panning: dragging with the right button scrolls the pane.
     const el = must(box.current);
