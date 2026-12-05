@@ -161,7 +161,7 @@ function collectColumns(prep: Prepared, mi: number): { cols: Column[]; restOnly:
       c.has[s] = true;
     }
     for (const m of sml.marks)
-      if (m.type === 'clef' && m.tick > 0) {
+      if (m.type === 'clef' && (m.tick > 0 || mi === 0)) {
         const c = columnAt(m.tick);
         c.clefChange[s] = true;
         c.has[s] = true;

@@ -239,6 +239,10 @@ function PageView({
           if (r.pi !== undefined && keys.has(refKey(r))) return SEL;
         } else if (keys.has(refKey(r))) return SEL;
       }
+      if (r.t === 'mark' && warn.heads.size && !pv) {
+        const c = warn.heads.get(refKey(r));
+        if (c) return c;
+      }
       const real = warn.heads.size && pv ? realRef(r) : r; // The findings name notes of the score, not of the would-be score.
       if (warn.heads.size && real?.t === 'ev' && q.k !== 'beam' && !q.ghost) {
         const k = refKey(real);

@@ -13,6 +13,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { computed, signal } from '@preact/signals';
 
+import { findRedundantClefs } from '../src/analysis/clefs.ts';
 import { findParallels } from '../src/analysis/parallels.ts';
 import type { Ref } from '../src/editor/addr.ts';
 import { eventOf, refKey } from '../src/editor/addr.ts';
@@ -68,6 +69,21 @@ const parallelFindings = computed<Finding[]>(() => {
   }));
 });
 
+const clefsOn = computed(() => activeLayer.value === 'clefs');
+
+/** The clef changes that repeat the clef in force, as warnings on the clef signs. */
+const clefFindings = computed<Finding[]>(() => {
+  if (!clefsOn.value) return [];
+  return findRedundantClefs(score.value).map((c) => ({
+    layer: 'clefs',
+    mi: c.mi,
+    tick: c.tick,
+    refs: [{ t: 'mark' as const, ...c.mark }],
+    shapes: [],
+    severity: 'warn' as const,
+  }));
+});
+
 /** Whether the Layers menu is open. */
 export const layersOpen = signal(false);
 
@@ -79,6 +95,13 @@ export const layers: Layer[] = [
     title: 'Consecutive fifths, octaves and unisons',
     on: parallelsOn,
     findings: parallelFindings,
+  },
+  {
+    id: 'clefs',
+    label: 'Clefs',
+    title: 'Clef changes that repeat the clef already in force',
+    on: clefsOn,
+    findings: clefFindings,
   },
 ];
 

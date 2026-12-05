@@ -93,7 +93,7 @@ function drawMeasureNumbers(P: Prim[], ctx: SysCtx, numbering: MeasureNumbering)
     if (mi === ctx.a && x + w > 0.9) {
       // The clef at the start of the system may reach above the staff and it is not in the
       // skyline, so a measure number there is lifted above it explicitly.
-      const clef = clefGlyph(ctx.prep.clefAt(0, ctx.a, 0));
+      const clef = clefGlyph(ctx.prep.clefAt(0, ctx.a, ctx.a === 0 ? -1 : 0));
       y = Math.min(y, clef.y - sm.bbox(clef.name).y1 - 0.5);
     }
     P.push({ t: 'text', x, y, s: label, size, italic: true, k: 'measurenum', o: oid({}) });

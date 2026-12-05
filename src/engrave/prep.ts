@@ -482,7 +482,7 @@ export function prepare(score: Score, cache?: PrepCache): Prepared {
   return { score, measures, clefAt, measureLen, keyOf, timeOf, entries: cache ? entries : undefined };
 }
 
-/** The clef change at tick 0 of measure `mi` on staff `si`, if any. It is drawn at the end of the previous measure (as a small clef), not at the start of its own. */
+/** The clef change at tick 0 of measure `mi` on staff `si`, if any. It is drawn at the end of the previous measure (as a small clef), not at the start of its own (the first measure draws it itself, after the starting clef). */
 export function clefAtStart(score: Score, mi: number): (Clef | undefined)[] {
   const m = score.measures[mi];
   return score.staves.map((st) => {

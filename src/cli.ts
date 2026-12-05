@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { findRedundantClefs } from './analysis/clefs.ts';
 import { findParallels, voicesOf } from './analysis/parallels.ts';
 import { describe, findCollisions } from './engrave/collide.ts';
 import { engrave } from './engrave/system.ts';
@@ -44,7 +45,7 @@ const USAGE = `usage:
                                                   than 80% matched nothing is written unless --force
   thomas render  <in.txt|in.musicxml> <out-base> [--pdf] [--no-breaks] [--numbers|--no-numbers] [--space <mm>]
                                                   write <out-base>-<page>.svg (and <out-base>.pdf)
-  thomas check   <in.txt|in.musicxml> [--parallels] [--collisions [--mark <out-base>]]
+  thomas check   <in.txt|in.musicxml> [--parallels] [--clefs] [--collisions [--mark <out-base>]]
                                                   --parallels lists consecutive fifths, octaves and unisons (src/analysis/parallels.ts)
                                                   validate; with --collisions also engrave and list overlapping
                                                   elements (see src/engrave/collide.ts); --mark writes <out-base>-<page>.svg
@@ -129,6 +130,14 @@ try {
         console.log(`${g.number}. m. ${g.mi + 1} beat ${beat}: ${g.kinds.join(' + ')} (${voices})${maybe}`);
       }
       console.log(`${gs.length} group${gs.length === 1 ? '' : 's'} of consecutive fifths, octaves or unisons`);
+    }
+    if (args.includes('--clefs')) {
+      const cs = findRedundantClefs(s);
+      for (const c of cs)
+        console.log(
+          `m. ${c.mi + 1} beat ${beatOf(c.tick)}: ${s.staves[c.staff].id} repeats the ${c.clef.sign}${c.clef.line} clef`,
+        );
+      console.log(`${cs.length} redundant clef change${cs.length === 1 ? '' : 's'}`);
     }
     if (args.includes('--collisions')) {
       const res = engrave(s, { respectBreaks: true, measureNumbers: s.page.measureNumbers ?? 'system' });
