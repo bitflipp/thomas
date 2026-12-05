@@ -89,13 +89,18 @@ const VELOCITY_RAMP: [number, number, number][] = [
   [214, 44, 38],
 ];
 
-/** The color of a velocity (1 to 127) on the ramp, with how light it is (0 to 1) for choosing the text color on it. */
-export function velocityColor(vel: number): { css: string; light: number } {
+/** The color of a velocity (1 to 127) on the ramp, a darker shade of it for the border, and how light it is (0 to 1) for choosing the text color on it. */
+export function velocityColor(vel: number): { css: string; border: string; light: number } {
   const t = Math.max(0, Math.min(1, (vel - 1) / 126)) * (VELOCITY_RAMP.length - 1);
   const i = Math.min(VELOCITY_RAMP.length - 2, Math.floor(t));
   const f = t - i;
   const [r, g, b] = VELOCITY_RAMP[i].map((v, k) => Math.round(v + (VELOCITY_RAMP[i + 1][k] - v) * f));
-  return { css: `rgb(${r},${g},${b})`, light: (0.299 * r + 0.587 * g + 0.114 * b) / 255 };
+  const dark = (v: number) => Math.round(v * 0.68);
+  return {
+    css: `rgb(${r},${g},${b})`,
+    border: `rgb(${dark(r)},${dark(g)},${dark(b)})`,
+    light: (0.299 * r + 0.587 * g + 0.114 * b) / 255,
+  };
 }
 
 /** Everything a painting shows. */
@@ -252,12 +257,15 @@ function drawRoll(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, leftTick: 
     const digits = ctx.measureText('8').width;
     // The boxes in view, each with its edges on whole pixels so that they sit on the grid lines (a line is the pixel at
     // `round(x)`, so a box starts on it and ends right before the line of its end tick).
+    // A box that would start on a measure line starts one pixel to its right, so that the line stays visible beside the border.
+    const barlines = new Set(visibleMeasures(f, leftTick, rightTick).map((m) => Math.round(xOf(m.start, f.view))));
     const boxes: { b: RollData['bars'][number]; x0: number; x1: number; y: number }[] = [];
     for (let i = lowerBound(roll.maxEnd, leftTick); i < roll.bars.length; i++) {
       const b = roll.bars[i];
       if (b.t0 > rightTick) break;
       if (b.midi < range.lo || b.midi > range.hi) continue;
-      const x0 = Math.round(xOf(b.t0, f.view));
+      const at = Math.round(xOf(b.t0, f.view));
+      const x0 = barlines.has(at) ? at + 1 : at;
       const x1 = Math.max(x0 + 2, Math.round(xOf(b.t1, f.view)));
       if (x1 < GUTTER) continue;
       boxes.push({ b, x0, x1, y: Math.round(rollRow(g, roll, f.view.top, b.midi)) + BOX_TOP });
@@ -291,6 +299,11 @@ function drawRoll(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, leftTick: 
         // The hovered box is brighter, and at full strength even when it is outside the selection.
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.fillRect(x0, y, w, h);
+      }
+      if (w > 2) {
+        ctx.strokeStyle = color.border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x0 + 0.5, y + 0.5, w - 1, h - 1);
       }
       // The number goes where the box is not covered by a box drawn later (the shorter unison notes): the widest free stretch.
       const label = String(b.vel);
