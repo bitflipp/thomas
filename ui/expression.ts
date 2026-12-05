@@ -223,14 +223,11 @@ export const xOf = (tick: number, v = exprView.value): number => GUTTER + ((tick
 /** The height of a pitch row in pixels. It is fixed, as on a piano roll: zooming changes only the width of the notes. */
 export const ROW_H = 17;
 
-/**
- * The gap between the boxes of adjacent rows: a pixel below a box, the pixel of the row line (the one under a C, where
- * there is one) and a pixel above the next box, so that a box has a pixel of room to the C line on both sides.
- */
-export const BOX_GAP = 3;
+/** The gap between the boxes of adjacent rows, as in Pianizer's roll: a box is one pixel shorter than its row. */
+export const BOX_GAP = 1;
 
-/** The distance of a box from the top of its row: the pixel of the row line and the pixel of room. */
-export const BOX_TOP = 2;
+/** The distance of a box from the top of its row, as in Pianizer: one pixel. */
+export const BOX_TOP = 1;
 
 /** The size of the velocity numbers in the note boxes, and the padding around them, which is the same on every side (the box is as high as the number and twice the padding). */
 export const LABEL_FONT = 10;
@@ -359,10 +356,16 @@ const PPQ_MIN = 4;
 
 const PPQ_MAX = 400;
 
+/** The left edge of the view (a tick) held within the piece: a quarter note of room before the start and after the end. */
+export const clampLeft = (left: number, ppq: number): number => {
+  const shown = (Math.max(0, canvasW - GUTTER) * PPQ) / ppq;
+  return Math.max(-PPQ, Math.min(total.peek() + PPQ - shown, left));
+};
+
 /** Moves the view by `dx` pixels. */
 export function panBy(dx: number): void {
   const v = exprView.peek();
-  exprView.value = { ...v, left: Math.max(-PPQ, Math.min(total.peek(), v.left + (dx * PPQ) / v.ppq)) };
+  exprView.value = { ...v, left: clampLeft(v.left + (dx * PPQ) / v.ppq, v.ppq) };
 }
 
 /** Zooms by `factor` around pixel `x` (the tick under it stays there). */
@@ -370,7 +373,7 @@ export function zoomAt(factor: number, x: number): void {
   const v = exprView.peek();
   const ppq = Math.max(PPQ_MIN, Math.min(PPQ_MAX, v.ppq * factor));
   const tick = tickAt(x);
-  exprView.value = { ...v, ppq, left: tick - ((x - GUTTER) * PPQ) / ppq };
+  exprView.value = { ...v, ppq, left: clampLeft(tick - ((x - GUTTER) * PPQ) / ppq, ppq) };
 }
 
 /** The width of the canvas in pixels, kept by the pane for the zoom of the main toolbar and the keys. */
@@ -691,7 +694,7 @@ export function onMove(g: Geo, x: number, y: number, buttons: number, free: bool
     case 'pan':
       exprView.value = {
         ...exprView.peek(),
-        left: drag.left0 - ((x - drag.x0) * PPQ) / exprView.peek().ppq,
+        left: clampLeft(drag.left0 - ((x - drag.x0) * PPQ) / exprView.peek().ppq, exprView.peek().ppq),
         top: clampTop(g, roll.peek(), drag.top0 - (y - drag.y0)),
       };
       break;
