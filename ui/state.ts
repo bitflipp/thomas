@@ -203,9 +203,6 @@ export const exprView = signal({ left: 0, ppq: EXPR_BASE_PPQ, top: -1 });
 
 export const space = signal<number | null>(null);
 
-/** True while the PDF print dialog is being prepared: every page then generates its SVG, whether near the viewport or not. */
-export const printing = signal(false);
-
 export const voiceColors = signal(true);
 
 /** Ink color of each voice when voice colors are on (voice 1 stays black). */
@@ -303,23 +300,29 @@ function pageWithSpace(page: Score['page'], sp: number): Score['page'] {
   return spacedPage.page;
 }
 
+/**
+ * Engraves score `s` as the editor and the PDF export lay it out: the score's own breaks and measure numbers, and a
+ * score of one short line spread out, because there is room to work in. `extra` adds the editor's own options.
+ */
+export function engraveScore(s: Score, extra: EngraveOptions = {}): Engraved {
+  const opts: EngraveOptions = {
+    respectBreaks: true,
+    measureNumbers: s.page.measureNumbers ?? 'system',
+    warn: (m: string) => console.warn(m),
+    ...extra,
+  };
+  const res = engrave(s, opts);
+  return res.systems === 1 ? engrave(s, { ...opts, fillLast: true }) : res;
+}
+
 effect(() => {
   const s0 = shown.value;
   const sp = space.value;
-  const nums = s0.page.measureNumbers ?? 'system';
   if (!ready.value) return;
   const s = sp ? { ...s0, page: pageWithSpace(s0.page, sp) } : s0;
   const t0 = performance.now();
   try {
-    const opts: EngraveOptions = {
-      respectBreaks: true,
-      measureNumbers: nums,
-      warn: (m: string) => console.warn(m),
-      cache: engraveCache,
-      ghostRests: true,
-    };
-    let res = engrave(s, opts);
-    if (res.systems === 1) res = engrave(s, { ...opts, fillLast: true }); // A score of one short line is spread out, because there is room to work in.
+    const res = engraveScore(s, { cache: engraveCache, ghostRests: true });
     const h = buildHitIndex(s0, res);
     batch(() => {
       engraved.value = res;

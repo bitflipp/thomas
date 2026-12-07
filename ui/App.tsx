@@ -20,6 +20,7 @@ import { Overview } from './Overview.tsx';
 import { Palette } from './Palette.tsx';
 import { PortMenu } from './PortMenu.tsx';
 import { Properties } from './Properties.tsx';
+import { pdfDocument } from './pdf.ts';
 import { chooseOutput, listOutputs, midiOut, midiPorts, oneChannel, playing, toggle } from './player.ts';
 import { ScorePane } from './ScorePane.tsx';
 import { Shortcuts, showHelp } from './Shortcuts.tsx';
@@ -28,7 +29,6 @@ import type { Mode } from './state.ts';
 import {
   dirty,
   EXPR_BASE_PPQ,
-  engraved,
   engraveError,
   exprView,
   fileName,
@@ -39,7 +39,7 @@ import {
   loadText,
   mode,
   NEW_SCORE_TEXT,
-  printing,
+  ready,
   redo,
   say,
   score,
@@ -77,25 +77,14 @@ async function openFile() {
   } else if (loadText(f.data, f.name)) filePath.value = f.path;
 }
 
-/** Renders every page, sets the sheet size through `@page` and lets the main process write the PDF. */
+/** Exports the score (not the editor's view of it) as a PDF named after the file. */
 async function exportPdf() {
-  const res = engraved.value;
-  if (!res) return;
-  const st =
-    document.getElementById('print-page') ??
-    document.head.appendChild(Object.assign(document.createElement('style'), { id: 'print-page' }));
-  st.textContent = `@page { size: ${res.pages[0].width * res.staffSpace}mm ${res.pages[0].height * res.staffSpace}mm; margin: 0 }\n@media print { .page { height: ${res.pages[0].height * res.staffSpace - 1}mm !important; } }`; // The page is a hair shorter than the sheet, because rounding must not push an empty page after each one.
-  // Pages far from the viewport have no SVG yet: render all of them and wait for the DOM before the export.
-  printing.value = true;
-  // The PDF takes its title from the document's, which shows the file's path: export under the bare name.
-  const title = document.title;
-  document.title = fileName.peek().replace(/\.[^.]*$/, '');
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 300)));
+  if (!ready.peek()) return;
+  const title = fileName.peek().replace(/\.[^.]*$/, ''); // The PDF's title is the file's name without its extension.
   try {
-    await native.pdf(fileName.peek());
-  } finally {
-    printing.value = false;
-    document.title = title;
+    await native.pdf(pdfDocument(score.peek(), title), title);
+  } catch (e) {
+    say(`PDF export failed: ${(e as Error).message}`, true);
   }
 }
 

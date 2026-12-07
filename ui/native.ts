@@ -2,12 +2,16 @@
 // app they are the calls that the preload script exposes as `window.native` (implemented in
 // electron/main.ts); in a plain browser (the built UI served by any static server) the same calls are
 // made with the File System Access API where there is one (Chromium), else with a file input and a
-// download, and PDF export is the browser's print dialog.
+// download, and PDF export is the browser's print dialog. Either way the PDF is printed from a document of its own
+// (`pdfDocument` in pdf.ts), never from the editor's page.
+
+import { must } from '../src/util.ts';
 
 type NativeApi = {
   open(): Promise<{ path: string; name: string; data: string } | null>;
   save(data: string, name: string, path: string | null): Promise<{ path: string; name: string } | null>;
-  pdf(name: string): Promise<boolean>;
+  /** Writes standalone HTML document `html` as a PDF; `title` is the name it is offered under. False when canceled. */
+  pdf(html: string, title: string): Promise<boolean>;
   setUnsaved(v: boolean): void;
 };
 
@@ -84,9 +88,25 @@ const browserApi: NativeApi = {
       throw e;
     }
   },
-  pdf() {
-    window.print(); // The page sets up its `@page` size; "Save as PDF" is the printer to choose.
-    return Promise.resolve(true);
+  pdf(html, title) {
+    // The document is printed from a hidden frame; "Save as PDF" is the printer to choose. Chromium offers the top
+    // document's title as the file name, so it is the PDF's title while the dialog is open.
+    return new Promise((resolve) => {
+      const frame = Object.assign(document.createElement('iframe'), { srcdoc: html });
+      frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:0;height:0;border:0';
+      frame.onload = () => {
+        const old = document.title;
+        document.title = title;
+        try {
+          must(frame.contentWindow).print();
+        } finally {
+          document.title = old;
+          frame.remove();
+        }
+        resolve(true);
+      };
+      document.body.appendChild(frame);
+    });
   },
   setUnsaved(v) {
     window.onbeforeunload = v ? (e) => e.preventDefault() : null;

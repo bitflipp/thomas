@@ -1,7 +1,8 @@
 // The Electron main process: creates the window, serves the built UI, grants MIDI access and does the
 // native file work (open/save dialogs, PDF export) that the page asks for through the preload bridge.
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 
@@ -84,16 +85,33 @@ function handlers() {
     lastDir = dirname(target);
     return { path: target, name: basename(target) };
   });
-  // The page has set up an `@page` size and rendered every page, so the PDF takes its size from the CSS.
-  ipcMain.handle('pdf', async (_e, name: string) => {
+  // The page sends a standalone document of the score (its sheets sized by `@page`); it is printed in a hidden window
+  // of its own, which has no preload, no scripts and nothing of the editor in it.
+  ipcMain.handle('pdf', async (_e, html: string, title: string) => {
     if (!win) return false;
     const r = await dialog.showSaveDialog(win, {
-      defaultPath: `${name.replace(/\.[^.]*$/, '')}.pdf`,
+      defaultPath: join(lastDir ?? '', `${title}.pdf`),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
     if (r.canceled || !r.filePath) return false;
-    const pdf = await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
-    await writeFile(r.filePath, pdf);
+    const dir = await mkdtemp(join(tmpdir(), 'thomas-pdf-'));
+    const page = new BrowserWindow({
+      show: false,
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true },
+    });
+    try {
+      const file = join(dir, 'score.html');
+      await writeFile(file, html, 'utf8');
+      await page.loadFile(file);
+      await writeFile(
+        r.filePath,
+        await page.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }),
+      );
+    } finally {
+      page.destroy();
+      await rm(dir, { recursive: true, force: true });
+    }
+    lastDir = dirname(r.filePath);
     return true;
   });
   ipcMain.on('unsaved', (_e, v: boolean) => {

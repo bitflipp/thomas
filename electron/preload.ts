@@ -5,6 +5,6 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('native', {
   open: () => ipcRenderer.invoke('open'),
   save: (data: string, name: string, path: string | null) => ipcRenderer.invoke('save', data, name, path),
-  pdf: (name: string) => ipcRenderer.invoke('pdf', name),
+  pdf: (html: string, title: string) => ipcRenderer.invoke('pdf', html, title),
   setUnsaved: (v: boolean) => ipcRenderer.send('unsaved', v),
 });

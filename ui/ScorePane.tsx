@@ -48,7 +48,6 @@ import {
   isPreviewNote,
   mode,
   preview,
-  printing,
   realRef,
   score,
   selection,
@@ -215,8 +214,7 @@ function PageView({
   cursor: string;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
-  const [nearView, setNear] = useState(i < 2);
-  const near = nearView || printing.value;
+  const [near, setNear] = useState(i < 2);
   useEffect(() => {
     const e = must(el.current);
     const io = new IntersectionObserver((en) => setNear(en[0].isIntersecting), { rootMargin: '1800px 0px' });
@@ -229,7 +227,7 @@ function PageView({
   const svg = useMemo(() => {
     if (!near) return '';
     const colorFor = (q: Prim): string | undefined => {
-      if (!q.r || printing.value) return undefined; // Print output is plain black, so it has no selection or voice colors.
+      if (!q.r) return undefined;
       const r = primRef(h.index, q);
       if (!r) return undefined;
       if (pv && q.k !== 'beam' && isPreviewNote(pv, r)) return PREVIEW;
@@ -263,11 +261,8 @@ function PageView({
         return VOICE_COLORS[r.voice];
       return undefined;
     };
-    return pageToSvg(p, res.staffSpace, { color: colorFor, index: true, ghosts: !printing.value }).replace(
-      /^<\?xml[^>]*>\s*/,
-      '',
-    );
-  }, [res, h, sig, near, voiceColors.value, printing.value, warn, pv]);
+    return pageToSvg(p, res.staffSpace, { color: colorFor, index: true, ghosts: true }).replace(/^<\?xml[^>]*>\s*/, '');
+  }, [res, h, sig, near, voiceColors.value, warn, pv]);
   // The hovered element is recolored in place, like a selected one but lighter. Generating
   // new SVG on every pointer move would be far too slow, so only the matching primitives change.
   const wrap = useRef<HTMLDivElement | null>(null);

@@ -677,51 +677,6 @@ button.mini {
 .toast.err {
   background: #8f2a25;
 }
-@media print {
-  .toolbar,
-  .palette,
-  .properties,
-  .expression,
-  .toast,
-  .overlay,
-  .overview,
-  .preview,
-  .popover,
-  .modal,
-  .playhead {
-    display: none !important;
-  }
-  html,
-  body,
-  #app,
-  .app,
-  .main {
-    height: auto;
-    overflow: visible;
-    display: block;
-    background: #fff;
-  }
-  .scroll {
-    overflow: visible;
-    padding: 0;
-    background: #fff;
-  }
-  /* The score is printed from every mode, also where it is collapsed on screen. */
-  .scorecol,
-  .scorecol > .scroll {
-    visibility: visible !important;
-  }
-  .page {
-    box-shadow: none;
-    margin: 0;
-    width: 100% !important;
-    break-after: page;
-    overflow: hidden;
-  }
-  .page:last-child {
-    break-after: auto;
-  }
-}
 .modal {
   position: fixed;
   inset: 0;
