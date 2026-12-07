@@ -209,18 +209,27 @@ function drawRuler(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, ms: Numbe
   });
 }
 
+/** The x of each grid line drawn: the measure lines, and the beat lines of a measure whose beats are 20 px apart or more. */
+function gridLines(f: Frame, ms: NumberedMeasure[]): { x: number; bar: boolean }[] {
+  const out: { x: number; bar: boolean }[] = [];
+  for (const m of ms) {
+    out.push({ x: Math.round(xOf(m.start, f.view)), bar: true });
+    if ((m.beat * f.view.ppq) / PPQ < 20) continue;
+    for (let t = m.start + m.beat; t < m.start + m.len - 1; t += m.beat)
+      out.push({ x: Math.round(xOf(t, f.view)), bar: false });
+  }
+  return out;
+}
+
 /** The measure lines and beat lines through the roll and the lane. */
 function drawGrid(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, ms: NumberedMeasure[]): void {
   const { g } = f;
+  const lines = gridLines(f, ms);
   for (const { y, h } of [g.roll, g.tempo, g.sustain, g.soft]) {
     clipped(ctx, f, y, h, () => {
-      for (const m of ms) {
-        ctx.fillStyle = mix(c.bg, c.muted, 0.35);
-        ctx.fillRect(Math.round(xOf(m.start, f.view)), y, 1, h);
-        if ((m.beat * f.view.ppq) / PPQ < 20) continue;
-        ctx.fillStyle = mix(c.bg, c.muted, 0.12);
-        for (let t = m.start + m.beat; t < m.start + m.len - 1; t += m.beat)
-          ctx.fillRect(Math.round(xOf(t, f.view)), y, 1, h);
+      for (const { x, bar } of lines) {
+        ctx.fillStyle = mix(c.bg, c.muted, bar ? 0.35 : 0.12);
+        ctx.fillRect(x, y, 1, h);
       }
     });
   }
@@ -257,15 +266,16 @@ function drawRoll(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, leftTick: 
     const digits = ctx.measureText('8').width;
     // The boxes in view, each with its edges on whole pixels so that they sit on the grid lines (a line is the pixel at
     // `round(x)`, so a box starts on it and ends right before the line of its end tick).
-    // A box that would start on a measure line starts one pixel to its right, so that the line stays visible beside the border.
-    const barlines = new Set(visibleMeasures(f, leftTick, rightTick).map((m) => Math.round(xOf(m.start, f.view))));
+    // A box that would start on a grid line (a measure or beat line) starts one pixel to its right, so that the line stays
+    // visible beside the border.
+    const lines = new Set(gridLines(f, visibleMeasures(f, leftTick, rightTick)).map((l) => l.x));
     const boxes: { b: RollData['bars'][number]; x0: number; x1: number; y: number }[] = [];
     for (let i = lowerBound(roll.maxEnd, leftTick); i < roll.bars.length; i++) {
       const b = roll.bars[i];
       if (b.t0 > rightTick) break;
       if (b.midi < range.lo || b.midi > range.hi) continue;
       const at = Math.round(xOf(b.t0, f.view));
-      const x0 = barlines.has(at) ? at + 1 : at;
+      const x0 = lines.has(at) ? at + 1 : at;
       const x1 = Math.max(x0 + 2, Math.round(xOf(b.t1, f.view)));
       if (x1 < GUTTER) continue;
       boxes.push({ b, x0, x1, y: Math.round(rollRow(g, roll, f.view.top, b.midi)) + BOX_TOP });
