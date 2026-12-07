@@ -87,11 +87,15 @@ async function exportPdf() {
   st.textContent = `@page { size: ${res.pages[0].width * res.staffSpace}mm ${res.pages[0].height * res.staffSpace}mm; margin: 0 }\n@media print { .page { height: ${res.pages[0].height * res.staffSpace - 1}mm !important; } }`; // The page is a hair shorter than the sheet, because rounding must not push an empty page after each one.
   // Pages far from the viewport have no SVG yet: render all of them and wait for the DOM before the export.
   printing.value = true;
+  // The PDF takes its title from the document's, which shows the file's path: export under the bare name.
+  const title = document.title;
+  document.title = fileName.peek().replace(/\.[^.]*$/, '');
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 300)));
   try {
     await native.pdf(fileName.peek());
   } finally {
     printing.value = false;
+    document.title = title;
   }
 }
 
