@@ -1,7 +1,9 @@
 // Staff labels: the instrument names printed left of the first staves of a system, in full before the
 // first system (which is indented to make room) and abbreviated before the others. The room they take
 // is part of the page layout (`leftRooms`, used by `engrave`); `drawStaffLabels` draws them when a
-// system is finalized, after the staff distances are known.
+// system is finalized, after the staff distances are known. The brace's geometry (`braceGeometry`,
+// `BRACE_RIGHT`) lives here too, since a label over a braced group ends at the brace's tip; `finalize.ts`
+// draws the brace with the same numbers.
 
 import type { PageSetup, Score, StaffDef } from '../model.ts';
 import { groupStaffIndices } from '../model.ts';
@@ -16,7 +18,7 @@ import { textWidth } from './textmetrics.ts';
 const sm = loadSmufl();
 
 /** The right edge of a brace glyph, in staff spaces left of the barline. */
-const BRACE_RIGHT = -0.35;
+export const BRACE_RIGHT = -0.35;
 
 /** The scale of a brace glyph spanning `height` staff spaces: its width follows the height up to a maximum. */
 export function braceGeometry(height: number): { sx: number; sy: number } {
@@ -75,9 +77,10 @@ export function leftRooms(score: Score): LeftRooms {
 }
 
 /**
- * Where the label of staff `s` sits. Its vertical middle is the middle of its group when it opens a group in
- * which no other staff has a label (a name over a braced pair), else the middle of the staff itself; and the x of its right edge. A label centered on a
- * braced group ends at the tip of the brace, any other one at the edge of the brace area.
+ * Where the label of staff `s` sits: `y` is its vertical middle, `x` its right edge. The middle is that of its group
+ * when it opens a group in which no other staff has a label (a name over a braced pair), else that of the staff
+ * itself. A label centered on a braced group ends at the tip of the brace (whose width follows the group's height),
+ * any other one at the edge of the brace area.
  */
 function labelPlace(ctx: SysCtx, s: number, mode: LabelMode): { y: number; x: number } {
   const { score } = ctx.prep;
@@ -104,7 +107,6 @@ export function drawStaffLabels(P: Prim[], ctx: SysCtx): void {
     if (!text) return;
     const at = labelPlace(ctx, s, mode);
     const y = at.y + size * 0.265; // The baseline sits a little over a quarter of the size below the middle.
-    const x = at.x;
-    P.push({ t: 'text', x, y, s: text, size, anchor: 'end', k: 'stafflabel', o: oid({}) });
+    P.push({ t: 'text', x: at.x, y, s: text, size, anchor: 'end', k: 'stafflabel', o: oid({}) });
   });
 }

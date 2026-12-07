@@ -239,6 +239,9 @@ function PageView({
           if (r.pi !== undefined && keys.has(refKey(r))) return SEL;
         } else if (keys.has(refKey(r))) return SEL;
       }
+      // A finding on a mark (a redundant clef) colors the mark itself. Findings name marks of the score, while in
+      // input the hit index names the would-be score; marks are not moved back as notes are below, so they stay
+      // uncolored while notes are entered.
       if (r.t === 'mark' && warn.heads.size && !pv) {
         const c = warn.heads.get(refKey(r));
         if (c) return c;

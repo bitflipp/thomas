@@ -47,6 +47,7 @@ const USAGE = `usage:
                                                   write <out-base>-<page>.svg (and <out-base>.pdf)
   thomas check   <in.txt|in.musicxml> [--parallels] [--clefs] [--collisions [--mark <out-base>]]
                                                   --parallels lists consecutive fifths, octaves and unisons (src/analysis/parallels.ts)
+                                                  --clefs lists clef changes that repeat the clef in force (src/analysis/clefs.ts)
                                                   validate; with --collisions also engrave and list overlapping
                                                   elements (see src/engrave/collide.ts); --mark writes <out-base>-<page>.svg
                                                   with every collision boxed in red

@@ -357,7 +357,7 @@ const PPQ_MIN = 4;
 const PPQ_MAX = 400;
 
 /** The left edge of the view (a tick) held within the piece: a quarter note of room before the start and after the end. */
-export const clampLeft = (left: number, ppq: number): number => {
+const clampLeft = (left: number, ppq: number): number => {
   const shown = (Math.max(0, canvasW - GUTTER) * PPQ) / ppq;
   return Math.max(-PPQ, Math.min(total.peek() + PPQ - shown, left));
 };

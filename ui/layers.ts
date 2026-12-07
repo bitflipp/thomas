@@ -1,4 +1,5 @@
-// Layers: analyses that look at the score and point at places in it (consecutive fifths, octaves and unisons).
+// Layers: analyses that look at the score and point at places in it (consecutive fifths, octaves and unisons; clef
+// changes that repeat the clef in force).
 //
 // One layer or none is chosen in the toolbar's Layers menu (`activeLayer`; the layers are independent analyses, and
 // one at a time lets them share colors). The chosen layer contributes `Finding`s: places in the score with
@@ -7,8 +8,8 @@
 // F8 / Shift+F8 (`Findings.tsx`) walk through the findings of the chosen layer, and the Overview strip marks their
 // measures. Display options that do not analyze anything (voice colors, ...) stay in the View menu.
 //
-// The findings of the parallels layer are a pure function of the score (a computed signal), so
-// they follow edits without any bookkeeping. Nothing here touches the engraving or its cache.
+// The findings of each layer are a pure function of the score (a computed signal), so they follow edits
+// without any bookkeeping. Nothing here touches the engraving or its cache.
 
 import type { ReadonlySignal } from '@preact/signals';
 import { computed, signal } from '@preact/signals';

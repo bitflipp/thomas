@@ -10,10 +10,17 @@ import { D } from './draw.ts';
 import { barlineHidden } from './multirest.ts';
 import type { Prim } from './scene.ts';
 import { oid, tagFrom } from './scene.ts';
-import { clefGlyph, courtesyRoom, drawCourtesyTime, drawMidSystemChanges, drawSystemStart } from './signatures.ts';
+import {
+  clefGlyph,
+  courtesyRoom,
+  drawCourtesyTime,
+  drawMidSystemChanges,
+  drawSystemStart,
+  systemStartClef,
+} from './signatures.ts';
 import { DOUBLE_BAR_GAP } from './spacing.ts';
 import { placeStaves, STAFF_HEIGHT } from './staffgap.ts';
-import { braceGeometry, drawStaffLabels } from './stafflabels.ts';
+import { BRACE_RIGHT, braceGeometry, drawStaffLabels } from './stafflabels.ts';
 
 const sm = loadSmufl();
 
@@ -93,7 +100,7 @@ function drawMeasureNumbers(P: Prim[], ctx: SysCtx, numbering: MeasureNumbering)
     if (mi === ctx.a && x + w > 0.9) {
       // The clef at the start of the system may reach above the staff and it is not in the
       // skyline, so a measure number there is lifted above it explicitly.
-      const clef = clefGlyph(ctx.prep.clefAt(0, ctx.a, ctx.a === 0 ? -1 : 0));
+      const clef = clefGlyph(systemStartClef(ctx.prep, 0, ctx.a));
       y = Math.min(y, clef.y - sm.bbox(clef.name).y1 - 0.5);
     }
     P.push({ t: 'text', x, y, s: label, size, italic: true, k: 'measurenum', o: oid({}) });
@@ -225,6 +232,15 @@ function drawGroupBrackets(P: Prim[], ctx: SysCtx): void {
     const b = sm.bbox('brace');
     // The glyph origin is at the bottom of the brace in SMuFL, with the outline extending upwards:
     // place it so that its top edge matches the top of the first staff.
-    P.push({ t: 'glyph', name: 'brace', x: -0.35 - b.x1 * sx, y: y1 + b.y0 * sy, sx, sy, k: 'brace', o: oid({}) });
+    P.push({
+      t: 'glyph',
+      name: 'brace',
+      x: BRACE_RIGHT - b.x1 * sx,
+      y: y1 + b.y0 * sy,
+      sx,
+      sy,
+      k: 'brace',
+      o: oid({}),
+    });
   }
 }

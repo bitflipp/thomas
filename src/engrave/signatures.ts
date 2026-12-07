@@ -71,12 +71,21 @@ function timeWidth(ts: TimeSig): number {
   return timeDigitsWidth(ts) + 1.3;
 }
 
+/**
+ * The clef drawn at the start of a system that begins with measure `mi` on staff `s`: the clef in force at tick 0.
+ * In the first measure a clef change at tick 0 is instead drawn after the starting clef, as a column of the measure
+ * (`collectColumns` in `spacing.ts`), so there the starting clef is the one before that change (tick -1).
+ */
+export function systemStartClef(prep: Prepared, s: number, mi: number): Clef {
+  return prep.clefAt(s, mi, mi === 0 ? -1 : 0);
+}
+
 /** Width reserved at the left of a system for its clefs, key signature and (on the first system) time signature. */
 export function prefixWidth(prep: Prepared, mi: number, first: boolean): number {
   const score = prep.score;
   let cw = 0;
   score.staves.forEach((_, si) => {
-    cw = Math.max(cw, sm.adv(clefGlyph(prep.clefAt(si, mi, mi === 0 ? -1 : 0)).name));
+    cw = Math.max(cw, sm.adv(clefGlyph(systemStartClef(prep, si, mi)).name));
   });
   let w = CLEF_X + cw + 1.0;
   w += keyWidth(prep.keyOf[mi]);
@@ -105,7 +114,7 @@ function drawTimeSig(P: Prim[], x: number, y0: number, ts: TimeSig): void {
 /** Initial clef, then key signature, then (at the start of the piece only) the time signature, left to right. */
 export function drawSystemStart(P: Prim[], ctx: SysCtx, s: number, y0: number): void {
   const { score } = ctx.prep;
-  const clef = ctx.prep.clefAt(s, ctx.a, ctx.a === 0 ? -1 : 0); // In the first measure a change at tick 0 follows the starting clef.
+  const clef = systemStartClef(ctx.prep, s, ctx.a);
   const cg = clefGlyph(clef);
   P.push({ t: 'glyph', name: cg.name, x: CLEF_X, y: y0 + cg.y, k: 'clef', o: oid({}) });
   let kx = CLEF_X + sm.adv(cg.name) + 1.0;
@@ -127,7 +136,7 @@ function drawKeyChange(P: Prim[], ctx: SysCtx, mi: number, s: number, y0: number
   const { score } = ctx.prep;
   const kc = keyChange(score, mi);
   if (!kc) return x;
-  const clef = ctx.prep.clefAt(s, ctx.a, ctx.a === 0 ? -1 : 0);
+  const clef = systemStartClef(ctx.prep, s, ctx.a);
   const id = oid({});
   const put = (name: string, pos: number) => {
     P.push({ t: 'glyph', name, x, y: y0 + posToY(pos), k: 'keysig', o: id });
@@ -143,7 +152,9 @@ function drawKeyChange(P: Prim[], ctx: SysCtx, mi: number, s: number, y0: number
 function drawClefChanges(P: Prim[], ctx: SysCtx, mi: number, s: number, y0: number): void {
   for (const mk of ctx.prep.measures[mi][s].marks) {
     if (mk.type !== 'clef') continue;
-    if (mk.tick === 0 && mi > 0) continue; // A change at tick 0 is drawn at the end of the previous measure, in the first measure after the starting clef.
+    // A change at tick 0 is drawn at the end of the previous measure, as a courtesy clef. The first measure has no
+    // previous one, so there it is drawn here, after the starting clef.
+    if (mk.tick === 0 && mi > 0) continue;
     const g = clefGlyph(mk.clef, true);
     const cx = xAtTick(ctx, mi, mk.tick);
     const col = ctx.spacing[mi].cols.find((c) => c.tick === mk.tick);
