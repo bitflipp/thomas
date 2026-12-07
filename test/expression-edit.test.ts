@@ -183,6 +183,47 @@ test('a ramp over a tremolo gives each stroke its value; setting a velocity make
   assert.deepEqual(vels(nudged), [32, 36, 40, 44, 48, 52, 56, 60]);
 });
 
+test('single strokes of a tremolo head are selected and changed alone', () => {
+  const s0 = parseText(`${HEAD}\nm1 time=4/4 key=0\n  rh.1: trem1{c4:2 e4:2}\n`);
+  const c = { mi: 0, staff: 'rh', voice: 1, idx: 0, pi: 0 };
+  const vels = (s: typeof s0) =>
+    buildSequence(s)
+      .notes.filter((n) => n.midi === 60)
+      .sort((a, b) => a.start - b.start)
+      .map((n) => n.vel);
+  const one = selectedHeads(s0, [{ t: 'ev', ...c, stroke: 1 }]);
+  assert.deepEqual(one, [{ ...c, stroke: 1 }]);
+  // The whole head wins over a stroke of it.
+  assert.deepEqual(
+    selectedHeads(s0, [
+      { t: 'ev', ...c, stroke: 1 },
+      { t: 'ev', ...c },
+    ]),
+    [c],
+  );
+  const set = setVelocity(s0, one, 40);
+  assert.deepEqual(vels(set), [80, 40, 80, 80]);
+  assert.deepEqual(validate(set), []);
+  const nudged = nudgeVelocity(set, [{ ...c, stroke: 2 }], 5);
+  assert.deepEqual(vels(nudged), [80, 40, 85, 80]);
+  const ramped = rampVelocity(
+    nudged,
+    [1, 2, 3].map((stroke) => ({ ...c, stroke })),
+    30,
+    50,
+  );
+  assert.deepEqual(vels(ramped), [80, 30, 40, 50]);
+  // Taking the velocity off one stroke gives it the notation's back; off all of them, the head's is gone.
+  assert.deepEqual(vels(resetExpression(ramped, [{ ...c, stroke: 2 }], ['vel'])), [80, 30, 80, 50]);
+  const reset = resetExpression(
+    ramped,
+    [0, 1, 2, 3].map((stroke) => ({ ...c, stroke })),
+    ['vel'],
+  );
+  assert.deepEqual(vels(reset), [80, 80, 80, 80]);
+  assert.doesNotMatch(writeText(reset), /v=/);
+});
+
 test('setHeadValues refuses a head that does not exist', () => {
   assert.throws(
     () =>

@@ -291,8 +291,8 @@ function drawRoll(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, leftTick: 
       const w = x1 - x0;
       const color = velocityColor(b.vel);
       // With a selection, the notes outside it recede so that the selected ones stand out whatever their color.
-      const hot = f.hover?.kind === 'bar' && f.hover.key === b.key;
-      ctx.globalAlpha = dimming && !f.selected.has(b.key) && !hot ? DIM_ALPHA : 1;
+      const hot = f.hover?.kind === 'bar' && f.hover.key === b.skey;
+      ctx.globalAlpha = dimming && !f.selected.has(b.key) && !f.selected.has(b.skey) && !hot ? DIM_ALPHA : 1;
       ctx.fillStyle = color.css;
       ctx.fillRect(x0, y, w, h);
       if (hot) {

@@ -46,8 +46,8 @@ export const seq = computed(() => buildSequence(shown.value));
 /** What every head sounds like in the shown score. */
 export const infos = computed(() => X.headInfos(shown.value, seq.value));
 
-/** The keys of the selected heads. */
-export const selected = computed(() => new Set(X.selectedHeads(score.value, selection.value).map(headKey)));
+/** The keys of the selected heads (`strokeKey`: a selected stroke of a tremolo head has a key of its own). */
+export const selected = computed(() => new Set(X.selectedHeads(score.value, selection.value).map(X.strokeKey)));
 
 /** The selected curve point or una corda region. */
 export const pointSel = signal<{ lane: 'tempo' | 'sustain' | 'soft'; index: number } | null>(null);
@@ -55,7 +55,11 @@ export const pointSel = signal<{ lane: 'tempo' | 'sustain' | 'soft'; index: numb
 /** A sounding note as the roll draws it: from where it is heard to where it ends (ticks). */
 export interface Bar {
   key: string;
+  /** The key the bar is selected by: the head's, or for a stroke of a tremolo head the stroke's (`strokeKey`). */
+  skey: string;
   head: HeadAt;
+  /** The index of the stroke among the head's sounding notes, for a tremolo head. */
+  stroke?: number;
   midi: number;
   t0: number;
   t1: number;
@@ -86,12 +90,19 @@ function shownTick(s: Sequence, n: Note): number {
 export const roll = computed<RollData>(() => {
   const s = seq.value;
   const bars: Bar[] = [];
+  // The strokes of tremolo heads can be selected one by one (each has a velocity of its own).
+  const strokes = new Map(infos.value.filter((i) => i.tremolo && i.starts.length > 1).map((i) => [i.key, i.starts]));
   for (const n of s.notes) {
     if (!n.head) continue;
     const t0 = shownTick(s, n);
+    const key = headKey(n.head);
+    const j = strokes.get(key)?.indexOf(n.start) ?? -1;
+    const head = j >= 0 ? { ...n.head, stroke: j } : n.head;
     bars.push({
-      key: headKey(n.head),
+      key,
+      skey: X.strokeKey(head),
       head: n.head,
+      ...(j >= 0 ? { stroke: j } : {}),
       midi: n.midi,
       t0,
       t1: Math.max(t0 + PPQ / 32, n.end),
@@ -333,14 +344,16 @@ export const pitchName = (midi: number, written?: Pitch): string => {
 /** A number as short text (at most one decimal). */
 const num = (v: number): string => String(Math.round(v * 10) / 10);
 
-/** The text over a head: pitch, place, and what it sounds like with where each value comes from. */
-function headTip(i: HeadInfo): string {
+/** The text over a head (or over stroke `stroke` of a tremolo head): pitch, place, and what it sounds like with where each value comes from. */
+function headTip(i: HeadInfo, stroke?: number): string {
   const span = measures.peek()[i.head.mi];
   const start = span?.start ?? 0;
   const set = (on: boolean) => (on ? '' : ' (from notation)');
   return [
     `${pitchName(i.midi, i.written)} · m. ${span?.label ?? i.head.mi + 1} beat ${beatOf(i.at - start + (span?.shift ?? 0))}`,
-    `velocity ${i.vel}${i.strokeVels ? ` (strokes ${[i.vel, ...i.strokeVels].join(' ')})` : ''}${set(i.has.vel)}`,
+    stroke === undefined
+      ? `velocity ${i.vel}${set(i.has.vel)}`
+      : `stroke ${stroke + 1} of ${i.vels.length}: velocity ${i.vels[stroke]}${set(i.has.vel)}`,
     `shift ${i.shift > 0 ? '+' : ''}${num(i.shift)} ms${set(i.has.shift)}`,
     `gate ${i.gate}${set(i.has.gate)}`,
   ].join(' · ');
@@ -446,7 +459,7 @@ export function follow(tick: number, w: number): void {
 
 /** The first selected head's tick and pitch, if any (for bringing it into view). */
 export function selectionSpot(): { tick: number; midi: number; ref: Ref } | undefined {
-  const keys = selected.peek();
+  const keys = new Set(selectedHeads().map(headKey));
   const first = infos.peek().find((i) => keys.has(i.key));
   return first && { tick: first.note.start, midi: first.midi, ref: refOf(first.head) };
 }
@@ -526,14 +539,15 @@ function curveValueAt(l: CurveName, g: Geo, y: number, free: boolean): number {
   return P.curveValue(l, Math.round(Math.round(raw / step) * step * 100) / 100);
 }
 
-/** The refs that select a head. */
-const refOf = (h: HeadAt | HeadRef): Ref => ({
+/** The ref that selects a head, or one stroke of a tremolo head. */
+const refOf = (h: HeadAt | HeadRef, stroke?: number): Ref => ({
   t: 'ev',
   mi: h.mi,
   staff: h.staff,
   voice: h.voice,
   idx: h.idx,
   pi: h.pi,
+  ...(stroke === undefined ? {} : { stroke }),
 });
 
 /** The bar at pixel (x, y) of the roll: the topmost one. */
@@ -651,7 +665,7 @@ export function onDown(g: Geo, x: number, y: number, button: number, shift: bool
     const bar = barAt(g, x, y);
     pointSel.value = null;
     if (bar) {
-      select([refOf(bar.head)], shift);
+      select([refOf(bar.head, bar.stroke)], shift);
       return true;
     }
     drag = { kind: 'marquee', x0: x, y0: y, additive: shift, base: selection.peek() };
@@ -674,7 +688,7 @@ function headsIn(g: Geo, x0: number, y0: number, x1: number, y1: number): Ref[] 
   for (const b of data.bars) {
     if (xOf(b.t0) > xb) break;
     const y = rollRow(g, data, top, b.midi);
-    if (xOf(b.t1) >= xa && y + ROW_H >= ya && y <= yb) out.set(b.key, refOf(b.head));
+    if (xOf(b.t1) >= xa && y + ROW_H >= ya && y <= yb) out.set(b.skey, refOf(b.head, b.stroke));
   }
   return [...out.values()];
 }
@@ -804,7 +818,8 @@ const sameRef = (a: Ref, b: Ref): boolean =>
   a.staff === b.staff &&
   a.voice === b.voice &&
   a.idx === b.idx &&
-  a.pi === b.pi;
+  a.pi === b.pi &&
+  a.stroke === b.stroke;
 
 /** Ends whatever the pointer was doing without keeping it (Escape). */
 export function cancel(): void {
@@ -829,10 +844,10 @@ function updateHover(g: Geo, x: number, y: number): void {
   if (y < g.roll.y + g.roll.h) {
     const bar = barAt(g, x, y);
     if (!bar) return;
-    hover.value = { kind: 'bar', key: bar.key };
+    hover.value = { kind: 'bar', key: bar.skey };
     cursor.value = 'pointer';
     const i = infoOf(bar.key);
-    if (i) tip.value = { x, y, text: headTip(i) };
+    if (i) tip.value = { x, y, text: headTip(i, bar.stroke) };
     return;
   }
   const l = laneAt(g, y);
@@ -906,7 +921,7 @@ export const nudgeShift = (d: number): void => onHeads((s, h) => X.nudgeShift(s,
 
 /** Nudges the gate of the selected heads by `d`. */
 export function nudgeGate(d: number): void {
-  const keys = selected.peek();
+  const keys = new Set(selectedHeads().map(headKey));
   const entries = infos.peek().filter((i) => keys.has(i.key));
   if (!entries.length) {
     say('Select the notes first', true);

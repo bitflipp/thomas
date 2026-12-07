@@ -31,7 +31,7 @@ export interface MarkAddr {
  * `pi` one head of a chord, `id` a slur (several can start at one event), `depth` a tuplet level.
  */
 export type Ref =
-  | ({ t: 'ev'; pi?: number } & EvAddr) // This addresses a note or rest; `pi` selects one head of a chord.
+  | ({ t: 'ev'; pi?: number; stroke?: number } & EvAddr) // This addresses a note or rest; `pi` selects one head of a chord, `stroke` (with `pi`) one stroke of a tremolo head.
   | ({ t: 'tie'; pi: number } & EvAddr)
   | ({ t: 'slur'; id: number } & EvAddr) // A slur is addressed by the event it starts at.
   | ({ t: 'line'; id: number } & EvAddr) // A line is addressed by the event it starts at.
@@ -44,7 +44,7 @@ export type Ref =
 export const refKey = (r: Ref): string => {
   switch (r.t) {
     case 'ev':
-      return `ev:${r.mi}:${r.staff}:${r.voice}:${r.idx}${r.pi === undefined ? '' : `:${r.pi}`}`;
+      return `ev:${r.mi}:${r.staff}:${r.voice}:${r.idx}${r.pi === undefined ? '' : `:${r.pi}`}${r.stroke === undefined ? '' : `#${r.stroke}`}`;
     case 'tie':
       return `tie:${r.mi}:${r.staff}:${r.voice}:${r.idx}:${r.pi}`;
     case 'slur':
