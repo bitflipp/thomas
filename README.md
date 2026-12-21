@@ -115,9 +115,7 @@ There is no build step: `src/` is plain TypeScript run by Node, the editor (`ui/
 
 ## AI assistance
 
-Parts of this project were written with AI assistance. The model involved:
-
-- Claude
+Parts of this project were written with AI assistance (Claude Sonnet 5.5).
 
 ## License
 
