@@ -10,6 +10,10 @@ import { must } from '../util.ts';
 import type { EvAddr } from './addr.ts';
 import { voiceOf } from './addr.ts';
 
+/** The name of a pitch as the UI shows it, such as `F#4` or `Bb3`. */
+export const spelledName = (p: Pitch): string =>
+  `${p.step.toUpperCase()}${p.alter > 0 ? '#'.repeat(p.alter) : 'b'.repeat(-p.alter)}${p.octave}`;
+
 /** The clef in force at `tick` of measure `mi`: the staff's initial clef, then every clef change before that point. */
 export function clefAt(score: Score, staff: string, mi: number, tick: number): Clef {
   let c = must(score.staves.find((s) => s.id === staff)).clef;

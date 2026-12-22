@@ -5,11 +5,8 @@
 // app) or a hidden frame (a browser), never the editor's page.
 
 import type { Score } from '../src/model.ts';
-import { pageToSvg } from '../src/render.ts';
+import { esc, pageToSvg } from '../src/render.ts';
 import { engraveScore } from './state.ts';
-
-/** Escapes text for an HTML element's content. */
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * The standalone HTML document of score `s` with title `title`: one sheet per page, sized by `@page` from the engraving.

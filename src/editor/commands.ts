@@ -59,7 +59,8 @@ import { durOfTicks, EditError, eventAtTick, itemsTicks, putEvent, rest, restsFo
 
 export { EditError };
 
-export interface Loc {
+/** A voice of one staff in one measure. */
+interface Loc {
   mi: number;
   staff: string;
   voice: number;
@@ -88,7 +89,7 @@ function edit(score: Score, fn: (d: Draft<Score>) => void): Score {
 }
 
 /** One rest of the whole measure when it can be written so, else several. */
-export function measureRest(len: number): Event[] {
+function measureRest(len: number): Event[] {
   const d = durOfTicks(len);
   return d ? [{ kind: 'rest', style: 'measure', dur: d }] : restsFor(len, 0);
 }
@@ -241,7 +242,7 @@ function needsTidy(s: Score, only?: Set<number>): boolean {
   return hasLooseLines(s);
 }
 
-/** Is a hairpin start without its stop, or a stop without its start, left on the staff? (matching is by id across measures) */
+/** Is a hairpin start without its stop, or a stop without its start, left on the staff? (matching is by id across measures). */
 function hasUnpairedHairpins(s: Score, staffId: string): boolean {
   const open = new Set<number>();
   for (const m of s.measures) {
@@ -1128,11 +1129,6 @@ export function updateMarks(
   });
 }
 
-/** Remove a mark; the start of a hairpin takes its end with it. */
-export function removeMark(score: Score, a: MarkAddr): Score {
-  return removeMarks(score, [a]);
-}
-
 /** Removes the marks at `addrs`, together with the partner of each hairpin so that no half hairpin stays behind. */
 export function removeMarks(score: Score, addrs: MarkAddr[]): Score {
   return edit(score, (d) => {
@@ -1158,7 +1154,8 @@ export function removeMarks(score: Score, addrs: MarkAddr[]): Score {
   });
 }
 
-export type SpanKind = 'cresc' | 'dim' | 'pedal' | 'trill' | '8va' | '8vb';
+/** The kinds of lines with a start and a stop that the editor places. */
+type SpanKind = 'cresc' | 'dim' | 'pedal' | 'trill' | '8va' | '8vb';
 
 /** The start and stop marks of a line; a hairpin gets the lowest id not used on the staff. */
 function spanBodies(
@@ -1335,7 +1332,7 @@ function refit(d: Draft<Score>, mi: number, len: number): void {
       try {
         v.items = putEvent(v.items as Item[], len, rest({ base: 64, dots: 0 }), false).slice() as Draft<Item>[];
       } catch {
-        /* fall through to the blunt cut */
+        // The blunt cut below takes over.
       }
       if (itemsTicks(v.items as Item[]) !== len) v.items = measureRest(len) as Draft<Item>[];
     }
@@ -1455,17 +1452,7 @@ export function pasteMeasures(score: Score, at: number, clip: MeasureClip): Scor
         if (sm && (mi < at || mi >= at + copy.measures.length))
           for (const mk of marksInMeasure(sm as StaffMeasure)) if (mk.type === 'hairpin') used.add(mk.id);
       });
-      const map = new Map<number, number>();
-      const fresh = (id: number) => {
-        let n = map.get(id);
-        if (n === undefined) {
-          n = 1;
-          while (used.has(n)) n++;
-          used.add(n);
-          map.set(id, n);
-        }
-        return n;
-      };
+      const fresh = freshIds(used);
       copy.measures.forEach((staves, i) => {
         const sm = staves[st.id];
         if (!sm) return;
@@ -1625,7 +1612,8 @@ export function setMeta(score: Score, patch: Partial<Score['meta']>): Score {
 // page settings, and brace/bracket groups (`connections` presents the groups as the kind of link
 // between neighboring staves).
 
-export type Connection = 'brace' | 'bracket' | undefined;
+/** What joins two neighboring staves, if anything. */
+type Connection = 'brace' | 'bracket' | undefined;
 
 /** Which kind of group joins staff i with staff i+1 (the natural way to edit groups). */
 export function connections(score: Score): Connection[] {
@@ -1732,21 +1720,6 @@ export function removeStaff(score: Score, id: string): Score {
   });
 }
 
-/** Swap a staff with its neighbor; the joins stay where they are (between the same two positions). */
-export function moveStaff(score: Score, id: string, dir: -1 | 1): Score {
-  const i = score.staves.findIndex((s) => s.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= score.staves.length) return score;
-  return edit(score, (d) => {
-    const conn = connections(score);
-    [d.staves[i], d.staves[j]] = [d.staves[j], d.staves[i]];
-    d.groups = groupsFrom(
-      d.staves.map((s) => s.id),
-      conn,
-    ) as Draft<Score['groups']>;
-  });
-}
-
 /** Move a staff to index `to`; the joins stay where they are (between the same positions). */
 export function moveStaffTo(score: Score, id: string, to: number): Score {
   const i = score.staves.findIndex((s) => s.id === id);
@@ -1789,7 +1762,8 @@ const C3: Clef = { sign: 'C', line: 3 };
 const C4: Clef = { sign: 'C', line: 4 };
 const G8: Clef = { sign: 'G', line: 2, octave: -1 };
 
-export interface InstrumentPreset {
+/** An instrument that can be added to a score: the staves it brings, with their clefs and labels. */
+interface InstrumentPreset {
   key: string;
   label: string;
   staves: { clef: Clef; name?: string; abbr?: string }[];
@@ -2002,15 +1976,13 @@ export function pasteMarks(score: Score, addrs: EvAddr[], marks: MarkBody[]): Sc
   });
 }
 
-/** Hairpin ids of the clip renumbered to ids not used by the staff, so that a pasted hairpin cannot pair with another one. */
-function renumberHairpins(d: Draft<Score>, staff: string, clip: Clip): void {
-  const used = new Set<number>();
-  for (const m of d.measures) {
-    const sm = m.staves[staff];
-    if (sm) for (const mk of collectMarks(sm as StaffMeasure)) if (mk.type === 'hairpin') used.add(mk.id);
-  }
+/**
+ * A renumbering of ids: each old id gets the lowest number not in `used` (which it then joins), and keeps it when it is
+ * asked for again, so that a start and its stop stay a pair.
+ */
+function freshIds(used: Set<number>): (id: number) => number {
   const map = new Map<number, number>();
-  const fresh = (id: number) => {
+  return (id) => {
     let n = map.get(id);
     if (n === undefined) {
       n = 1;
@@ -2020,6 +1992,16 @@ function renumberHairpins(d: Draft<Score>, staff: string, clip: Clip): void {
     }
     return n;
   };
+}
+
+/** Hairpin ids of the clip renumbered to ids not used by the staff, so that a pasted hairpin cannot pair with another one. */
+function renumberHairpins(d: Draft<Score>, staff: string, clip: Clip): void {
+  const used = new Set<number>();
+  for (const m of d.measures) {
+    const sm = m.staves[staff];
+    if (sm) for (const mk of collectMarks(sm as StaffMeasure)) if (mk.type === 'hairpin') used.add(mk.id);
+  }
+  const fresh = freshIds(used);
   const fix = (m: MarkBody) => {
     if (m.type === 'hairpin' || (m.type === 'stop' && m.of === 'hairpin')) m.id = fresh(m.id);
   };
@@ -2100,11 +2082,6 @@ function wrapRange(d: Draft<Score>, loc: Loc, a: number, b: number, make: (items
   };
   if (!find(v.items as Draft<Item>[]))
     throw new EditError('These notes are not in the same group: select notes in one beat or one tuplet');
-}
-
-/** Beam the selected run of notes together, whatever the automatic rules say. */
-export function makeBeam(score: Score, loc: Loc, from: number, to: number): Score {
-  return edit(score, (d) => wrapRange(d, loc, from, to, (items) => ({ kind: 'beam', items })));
 }
 
 /** The first and last event below an item. */

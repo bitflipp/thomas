@@ -380,7 +380,7 @@ export function trackShift(): () => void {
 }
 
 /** The note the next W (or with `chord`, Shift+W) would enter: where, in which voice, its pitch and duration. */
-export type NextNote = {
+type NextNote = {
   mi: number;
   staff: string;
   voice: number;

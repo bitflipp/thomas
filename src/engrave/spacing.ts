@@ -83,7 +83,8 @@ function keyChangeWidth(score: Score, mi: number): number {
 /** Clear space on each side of a small clef at the end of a measure. */
 export const END_CLEF_GAP = 0.5;
 
-export interface Column {
+/** One rhythmic position of a measure, shared by all staves. */
+interface Column {
   tick: number;
   evs: EvL[]; // These are the events starting here (all staves).
   ideal: number; // This is the ideal distance from the previous column (or from the measure start for the first).
@@ -545,6 +546,7 @@ export function restGlyph(base: number, measure?: boolean): string {
                 : 'rest128th';
 }
 
+/** The x positions of a measure at one stretch: of its columns, its width and where its content ends. */
 export interface PlacedMeasure {
   xs: number[];
   width: number;

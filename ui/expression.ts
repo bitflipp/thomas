@@ -7,6 +7,7 @@
 import { computed, signal } from '@preact/signals';
 import type { Ref } from '../src/editor/addr.ts';
 import { EditError } from '../src/editor/commands.ts';
+import { spelledName } from '../src/editor/context.ts';
 import type { HeadInfo, HeadRef, RampShape } from '../src/editor/expression.ts';
 import * as X from '../src/editor/expression.ts';
 import type { CurveName } from '../src/editor/performance.ts';
@@ -35,16 +36,16 @@ export const CURVE_LANES: { id: Lane; label: string; title: string }[] = [
 ];
 
 /** The score with the change a drag in progress would make; null when nothing is being dragged. */
-export const draft = signal<Score | null>(null);
+const draft = signal<Score | null>(null);
 
 /** The score the pane shows: the draft while there is one. */
 const shown = computed(() => draft.value ?? score.value);
 
 /** The playback of the shown score. */
-export const seq = computed(() => buildSequence(shown.value));
+const seq = computed(() => buildSequence(shown.value));
 
 /** What every head sounds like in the shown score. */
-export const infos = computed(() => X.headInfos(shown.value, seq.value));
+const infos = computed(() => X.headInfos(shown.value, seq.value));
 
 /** The keys of the selected heads (`strokeKey`: a selected stroke of a tremolo head has a key of its own). */
 export const selected = computed(() => new Set(X.selectedHeads(score.value, selection.value).map(X.strokeKey)));
@@ -53,7 +54,7 @@ export const selected = computed(() => new Set(X.selectedHeads(score.value, sele
 export const pointSel = signal<{ lane: 'tempo' | 'sustain' | 'soft'; index: number } | null>(null);
 
 /** A sounding note as the roll draws it: from where it is heard to where it ends (ticks). */
-export interface Bar {
+interface Bar {
   key: string;
   /** The key the bar is selected by: the head's, or for a stroke of a tremolo head the stroke's (`strokeKey`). */
   skey: string;
@@ -187,6 +188,7 @@ export interface Rect {
   h: number;
 }
 
+/** The bands of the pane's canvas, in pixels. */
 export interface Geo {
   w: number;
   h: number;
@@ -316,6 +318,7 @@ const valueAt = (r: Rect, s: Scale, y: number): number =>
 
 // What is under the pointer, and the text that goes with it.
 
+/** The thing of the pane under the pointer. */
 export type Hover =
   | { kind: 'bar'; key: string }
   | { kind: 'point'; lane: 'tempo' | 'sustain'; index: number }
@@ -337,8 +340,7 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 /** The name of a MIDI pitch in capitals, like `C4` or `F#3`; a written pitch gives its own spelling (`Bb3`). */
 export const pitchName = (midi: number, written?: Pitch): string => {
   if (!written) return `${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
-  const acc = written.alter > 0 ? '#'.repeat(written.alter) : 'b'.repeat(-written.alter);
-  return `${written.step.toUpperCase()}${acc}${written.octave}`;
+  return spelledName(written);
 };
 
 /** A number as short text (at most one decimal). */
@@ -564,11 +566,11 @@ function barAt(g: Geo, x: number, y: number): Bar | undefined {
   return found;
 }
 
-/** The point of a curve under the pointer. */
-function pointAt(g: Geo, l: CurveName, x: number, y: number): number {
+/** The point of a curve under the pointer: the nearest one closer than `reach` pixels, else -1. */
+function pointAt(g: Geo, l: CurveName, x: number, y: number, reach = GRAB + 1): number {
   const sc = scaleOf(l);
   let best = -1;
-  let bestD = GRAB + 1;
+  let bestD = reach;
   curves.peek()[l].forEach((p, i) => {
     const d = Math.hypot(xOf(p.tick) - x, yOfValue(g[l], sc, p.value) - y);
     if (d < bestD) {
@@ -763,16 +765,7 @@ function removeNearest(g: Geo, l: Lane, x: number, y: number): void {
     return;
   }
   // The pointer is not on the point itself (a click there would be a grab), so the reach is wider than for a grab.
-  const sc = scaleOf(l);
-  let best = -1;
-  let bestD = GRAB * 3;
-  curves.peek()[l].forEach((p, i) => {
-    const d = Math.hypot(xOf(p.tick) - x, yOfValue(g[l], sc, p.value) - y);
-    if (d < bestD) {
-      best = i;
-      bestD = d;
-    }
-  });
+  const best = pointAt(g, l, x, y, GRAB * 3);
   if (best >= 0) run((s) => P.removeCurvePoints(s, l, [best]));
 }
 
@@ -828,9 +821,6 @@ export function cancel(): void {
   draft.value = null;
 }
 
-/** Whether a gesture is under way. */
-export const dragging = (): boolean => drag !== null;
-
 /** Sets the hover, the cursor and the tooltip for a pointer at (x, y) with no button down. */
 function updateHover(g: Geo, x: number, y: number): void {
   hover.value = null;
@@ -870,7 +860,7 @@ function updateHover(g: Geo, x: number, y: number): void {
 }
 
 /** A tick as `m. <N> beat <b>`. */
-export function placeOf(tick: number): string {
+function placeOf(tick: number): string {
   const ms = measures.peek();
   let lo = 0;
   let hi = Math.max(0, ms.length - 1);
@@ -906,9 +896,6 @@ function onHeads(fn: (s: Score, heads: HeadRef[]) => Score): void {
 
 /** Set (or, with null, clear) the velocity of the selected notes. */
 export const setVelocity = (v: number | null): void => onHeads((s, h) => X.setVelocity(s, h, v));
-
-/** Set (or, with null, clear) the shift in milliseconds of the selected notes. */
-export const setShift = (ms: number | null): void => onHeads((s, h) => X.setShift(s, h, ms));
 
 /** Set (or, with null, clear) the gate factor of the selected notes. */
 export const setGate = (g: number | null): void => onHeads((s, h) => X.setGate(s, h, g));

@@ -20,7 +20,6 @@ import {
 
 import {
   addSoftRegion,
-  clearCurve,
   curveTicks,
   moveCurvePoint,
   removeCurvePoints,
@@ -255,8 +254,10 @@ test('curve points are added in order, replaced at the same place, moved between
   assert.deepEqual(curveTicks(s, 'tempo')[1], { tick: 8 * PPQ - 1, value: 0.8 });
   s = removeCurvePoints(s, 'tempo', [0, 2]);
   assert.equal(curveTicks(s, 'tempo').length, 1);
-  assert.equal(clearCurve(s, 'tempo').performance, undefined);
-  assert.equal(writeText(clearCurve(s, 'tempo')), TEXT);
+  // Without its last point the curve is gone, and with it the performance.
+  const bare = removeCurvePoints(s, 'tempo', [0]);
+  assert.equal(bare.performance, undefined);
+  assert.equal(writeText(bare), TEXT);
   // Values stay in range, and a point at the very end belongs to the last measure.
   s = setCurvePoint(s, 'sustain', 99 * PPQ, 5);
   assert.deepEqual(s.performance?.sustain, [{ pos: { mi: 2, tick: 4 * PPQ }, value: 1 }]);

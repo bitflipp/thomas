@@ -111,14 +111,15 @@ export const CP: Record<string, number> = {
 };
 
 /** A glyph's bounding box in staff spaces relative to its origin; y points up here (font convention), unlike the scene. */
-export interface BBox {
+interface BBox {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
 }
 
-export interface Smufl {
+/** The loaded music font: glyph outlines, metrics and engraving defaults. */
+interface Smufl {
   has(name: string): boolean;
   /** Path data of any codepoint of the font, not only those in `CP` (used for UI icons). */
   pathCp(cp: number): string;
@@ -134,7 +135,7 @@ export interface Smufl {
 let cached: Smufl | null = null;
 
 /** The parts of the font's metadata.json that are used. */
-export interface FontMeta {
+interface FontMeta {
   glyphBBoxes: Record<string, { bBoxNE: [number, number]; bBoxSW: [number, number] }>;
   glyphAdvanceWidths?: Record<string, number>;
   glyphsWithAnchors: Record<string, Record<string, [number, number]> | undefined>;

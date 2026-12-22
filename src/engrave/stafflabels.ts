@@ -53,7 +53,7 @@ function labelText(s: StaffDef, mode: LabelMode | undefined): string | undefined
 }
 
 /** The space left of the staves taken by the brace area, by the labels of the first system and by those of the others. */
-export interface LeftRooms {
+interface LeftRooms {
   brace: number;
   first: number;
   later: number;

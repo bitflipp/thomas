@@ -77,14 +77,14 @@ try {
   midiOut.value = localStorage.getItem('thomas.midiOut');
   oneChannel.value = localStorage.getItem('thomas.oneChannel') !== 'no';
 } catch {
-  /* storage unavailable */
+  // Storage is unavailable.
 }
 
 oneChannel.subscribe((one) => {
   try {
     localStorage.setItem('thomas.oneChannel', one ? 'yes' : 'no');
   } catch {
-    /* ignore */
+    // The choice is then not remembered.
   }
 });
 
@@ -92,7 +92,7 @@ midiOut.subscribe((id) => {
   try {
     id ? localStorage.setItem('thomas.midiOut', id) : localStorage.removeItem('thomas.midiOut');
   } catch {
-    /* ignore */
+    // The choice is then not remembered.
   }
 });
 
@@ -298,7 +298,8 @@ docId.subscribe(() => {
   playTick.value = 0;
 });
 
-export interface Playhead {
+/** Where the playhead is drawn: a vertical line on a page. */
+interface Playhead {
   page: number;
   x: number;
   y0: number;

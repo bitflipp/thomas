@@ -81,6 +81,7 @@ export interface Note {
   stretched?: boolean;
 }
 
+/** A score as timed MIDI messages, with the notes and the tempo map behind them. */
 export interface Sequence {
   /** Sorted by time; at one instant, note-offs and pedal-ups come before note-ons (a repeated note must re-articulate). */
   msgs: Msg[];
@@ -143,7 +144,7 @@ interface Control {
 const STEP_INTERVAL = 0.03;
 
 /** How a score is played. */
-export interface SequenceOptions {
+interface SequenceOptions {
   /** Every staff on MIDI channel 1 (index 0) instead of one channel per staff. */
   oneChannel?: boolean;
 }

@@ -7,7 +7,6 @@
   --accent: #2f6fed;
   --accent-fg: #fff;
   --err: #c0302a;
-  --hover: #ebebf0;
   --accent-soft: #dce6fc;
   /* One hue for each of the Expression pane's curve lanes. */
   --lane-tempo: #12877f;
@@ -48,7 +47,6 @@
     --accent: #6b9bff;
     --accent-fg: #111;
     --err: #ff7b72;
-    --hover: #2a2a31;
     --accent-soft: #263552;
     --lane-tempo: #3cc4b9;
     --lane-sustain: #6b9bff;

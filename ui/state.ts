@@ -2,8 +2,8 @@
 //
 // Everything is a preact signal. The score signal holds an immutable `Score`; an edit replaces it
 // (`commit`), so undo is just a stack of earlier values (structural sharing keeps that cheap). The
-// engraving and hit index are derived by effects from the shown score (in note input the would-be score, see below), the
-// text from the score, so no component recomputes them.
+// engraving and hit index are derived by effects from the shown score (in note input the would-be score, see below), so no
+// component recomputes them.
 
 import { batch, computed, effect, signal } from '@preact/signals';
 
@@ -220,7 +220,7 @@ export const engraveError = signal('');
 // The score that is engraved and shown. In note input it is the would-be score: the score with the note the next W
 // (or Shift+W) would enter already in it, so that the measure is spaced, beamed and split into rests exactly as it will
 // be. `caret.ts` supplies the would-be score through `previewSource`; the engraving, the hit index and the drawing
-// follow `shown`, everything else (playback, text, undo, layers) the real score. Refs from the hit index name things
+// follow `shown`, everything else (playback, autosave, undo, layers) the real score. Refs from the hit index name things
 // in the shown score, so a click turns them back with `realRef`.
 
 /** A would-be score: the score with one note entered, the address of that note and, when only a head of it is new (a chord tone), that head. */
@@ -341,6 +341,7 @@ effect(() => {
 
 export const selection = signal<Ref[]>([]);
 
+/** The pointer tool chosen in the palette. */
 export type Tool =
   | 'select'
   | 'note'
@@ -454,7 +455,7 @@ effect(() => {
     if (path) localStorage.setItem(FILE_KEY, JSON.stringify({ path, name }));
     else localStorage.removeItem(FILE_KEY);
   } catch {
-    /* storage may be unavailable */
+    // Storage may be unavailable.
   }
 });
 
@@ -474,7 +475,7 @@ effect(() => {
     try {
       localStorage.setItem(KEY, writeText(s));
     } catch {
-      /* storage may be unavailable */
+      // Storage may be unavailable.
     }
   }, 800);
 });

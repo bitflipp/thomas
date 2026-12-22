@@ -63,7 +63,7 @@ export interface HeadInfo {
 }
 
 /** The values a command sets on a head; `null` takes the value off the head (back to what the notation gives). */
-export interface HeadValues {
+interface HeadValues {
   vel?: number | null;
   /** The strokes of a tremolo head after the first (`NotePitch.strokeVels`); setting `vel` without them makes the strokes even. */
   strokeVels?: number[] | null;
@@ -349,6 +349,7 @@ export const RAMP_SHAPES = {
   's-curve': (t: number) => t * t * (3 - 2 * t),
 };
 
+/** The name of an easing curve of a velocity ramp. */
 export type RampShape = keyof typeof RAMP_SHAPES;
 
 /**
@@ -384,7 +385,7 @@ export function rampVelocity(
 }
 
 /** How a chord is rolled: the time from its first to its last note in milliseconds, the direction and which end is on the beat. */
-export interface Roll {
+interface Roll {
   span: number;
   dir: 'up' | 'down';
   /** `first`: the first note to sound is on the beat; `last`: the last one is, and the roll starts before it. */

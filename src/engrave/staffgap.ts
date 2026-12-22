@@ -58,7 +58,7 @@ function drawNotesFixingCrossStaffGap(ctx: SysCtx): void {
 }
 
 /** Empties a system of everything added after its notes (spanners, marks) so that those can be drawn again. */
-export function rewindToNotes(ctx: SysCtx): void {
+function rewindToNotes(ctx: SysCtx): void {
   const base = must(ctx.base);
   ctx.prims.forEach((p, s) => {
     p.length = base.prims[s];

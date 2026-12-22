@@ -5,6 +5,7 @@
 
 import { must } from './util.ts';
 
+/** An element of a parsed XML document. */
 export interface XNode {
   tag: string;
   attrs: Record<string, string>;

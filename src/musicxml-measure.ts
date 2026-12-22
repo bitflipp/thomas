@@ -24,6 +24,7 @@ import { must } from './util.ts';
 import type { XNode } from './xml.ts';
 import { child, children, text } from './xml.ts';
 
+/** The import options and warning sink handed to the measure reader. */
 export interface ReadEnv {
   keepStems?: boolean;
   keepBreaks?: boolean;
@@ -41,6 +42,7 @@ export interface PartState {
   ending?: number[];
 }
 
+/** A timed mark read from a part, with the staff it belongs to. */
 export interface RawMark {
   staffId: string;
   mark: TimedMark;

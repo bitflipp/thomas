@@ -36,6 +36,7 @@ import { STAFF_HEIGHT } from './staffgap.ts';
 const sm = loadSmufl();
 export const D = new Proxy({} as typeof sm.def, { get: (_, k) => sm.def[k as string] }); // The proxy is lazy because the font may not be loaded yet.
 
+/** One system while it is drawn: its measures, their placement and the primitives and skylines per staff. */
 export interface SysCtx {
   prep: Prepared;
   index: number;
@@ -53,8 +54,7 @@ export interface SysCtx {
   sky: Skyline[];
   staffY: number[]; // This is the y of each staff's top line (system-local).
   barlines: { x: number; type: 'single' | 'final' | 'double' | 'repeat-end'; mi: number }[];
-  tupletBoxes: [number, number][];
-  /** Staff-to-staff gap (bottom of staff s-1 to top of staff s) that cross-staff geometry is drawn for; finalize must keep it */
+  /** Staff-to-staff gap (bottom of staff s-1 to top of staff s) that cross-staff geometry is drawn for; finalize must keep it. */
   gap: number[];
   /** Per staff: gap required by the cross-staff beams drawn with `gap` (may be smaller than `gap`). */
   gapNeed: number[];
@@ -125,7 +125,7 @@ function stemLength(levels: number): number {
  * its heads (`yTop`/`yBot`), the stem's x and its two ends. `homed`: the stem values are in the voice's
  * staff coordinates rather than the heads' (cross-staff beams).
  */
-export interface Geom {
+interface Geom {
   homed?: boolean;
   shift: number;
   x: number;
@@ -217,7 +217,6 @@ function trimLedgers(ctx: SysCtx): void {
     });
 }
 
-/** y of the top line of staff `to` relative to that of staff `from`, for the gaps cross-staff geometry is drawn with */
 /** y distance from the top line of staff `from` to that of staff `to` (negative upwards), given the gaps in `ctx`. */
 export function staffOffset(ctx: SysCtx, from: number, to: number): number {
   let y = 0;

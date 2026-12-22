@@ -3,6 +3,7 @@
 // All coordinates are in staff spaces (the distance between two staff lines), y pointing down.
 // Staff-local drawing code works with y = 0 at the top staff line and is shifted onto the page
 // when a system is placed.
+
 /** What a primitive is, for collision checking (see collide.ts). */
 export type Kind =
   | 'staff'
@@ -40,7 +41,7 @@ export type Kind =
   | 'brace';
 
 /** Metadata attached to a primitive where it is pushed (via `tagFrom`); everything after drawing reads these instead of guessing. */
-export interface Tag {
+interface Tag {
   k?: Kind;
   /** Owner: `oid` of the object this primitive is a part of (event, mark, slur ...). Collisions inside one owner are normal. */
   o?: number;
@@ -98,6 +99,7 @@ export function tagFrom(
   }
 }
 
+/** One drawing primitive: a glyph, line, path or text, with its collision tags. */
 export type Prim = Tag &
   (
     | { t: 'glyph'; name: string; x: number; y: number; sx?: number; sy?: number; rot?: number }
@@ -109,7 +111,6 @@ export type Prim = Tag &
         y2: number;
         w: number;
         dash?: [number, number];
-        cap?: 'butt' | 'square';
       }
     /** A filled outline; `dx`/`dy` move all of `d` (a path is placed by an offset instead of being rewritten each time it is shifted). */
     | { t: 'path'; d: string; dx?: number; dy?: number; fill?: string; top?: boolean }

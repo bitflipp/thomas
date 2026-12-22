@@ -1,4 +1,4 @@
-// Drawing of the Expression pane's canvas: the ruler, the roll of bars, the lane with the values or curves, the gutter with
+// Drawing of the Expression pane's canvas: the ruler, the roll of bars, the curve lanes, the gutter with
 // the labels and the playhead. A pure function of a `Frame` (what to show) and the theme's colors, which are read from the
 // stylesheet's custom properties so that the canvas follows the light and dark themes like the rest of the UI. The pointer
 // handling that goes with it is in expression.ts.
@@ -36,10 +36,8 @@ interface Colors {
   bg: string;
   panel: string;
   line: string;
-  fg: string;
   muted: string;
   accent: string;
-  accentSoft: string;
   /** The hue of each curve lane. */
   lane: Record<'tempo' | 'sustain' | 'soft', string>;
   play: string;
@@ -57,10 +55,8 @@ export function readColors(): Colors {
     bg: get('--bg'),
     panel: get('--panel'),
     line: get('--line'),
-    fg: get('--fg'),
     muted: get('--muted'),
     accent: get('--accent'),
-    accentSoft: get('--accent-soft'),
     lane: { tempo: get('--lane-tempo'), sustain: get('--lane-sustain'), soft: get('--lane-soft') },
     play: PLAYHEAD,
     fsXs: Number.parseFloat(get('--fs-xs')) || 11,
@@ -221,7 +217,7 @@ function gridLines(f: Frame, ms: NumberedMeasure[]): { x: number; bar: boolean }
   return out;
 }
 
-/** The measure lines and beat lines through the roll and the lane. */
+/** The measure lines and beat lines through the roll and the lanes. */
 function drawGrid(ctx: CanvasRenderingContext2D, f: Frame, c: Colors, ms: NumberedMeasure[]): void {
   const { g } = f;
   const lines = gridLines(f, ms);

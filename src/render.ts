@@ -12,11 +12,12 @@ import { round3 } from './util.ts';
 const FONT = "'Liberation Serif', 'Noto Serif CJK KR', 'Noto Serif', serif";
 
 /** Escapes the characters that are special in XML text. */
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-export interface SvgOptions {
+/** What a caller of `pageToSvg` can change about the drawing. */
+interface SvgOptions {
   /** Per-primitive color override, used by the editor to highlight the selection. */
   color?: (p: Prim) => string | undefined;
   /** Tag each element with `data-p` = its index in `page.prims`, so an editor can recolor single primitives in the DOM. */

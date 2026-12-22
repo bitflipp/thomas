@@ -108,8 +108,9 @@ function autoGroups(
 //   auto   the automatic rules decide whether the note is beamed to the previous one
 //   none   the note is beamed to neither neighbor
 //   break  the note starts a new beam (not beamed to the previous note)
-//   join   the note continues the beam of the previous note
+//   join   the note continues the beam of the previous note.
 
+/** The editor's beam setting of one note, derived from the explicit groups and `noBeam` flags. */
 export type BeamMode = 'auto' | 'none' | 'break' | 'join';
 
 /** Which events are beamed to their predecessor (`links[i]`: events i-1 and i are in one group). */

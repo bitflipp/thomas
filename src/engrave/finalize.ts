@@ -24,6 +24,7 @@ import { BRACE_RIGHT, braceGeometry, drawStaffLabels } from './stafflabels.ts';
 
 const sm = loadSmufl();
 
+/** Which measures get a printed number: the first of each system, all, or none. */
 export type MeasureNumbering = 'system' | 'all' | 'none';
 
 /**

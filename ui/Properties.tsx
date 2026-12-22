@@ -9,7 +9,7 @@ import { beamModes, beatPhase, beatTicks, canJoin } from '../src/beams.ts';
 import type { EvAddr, Ref } from '../src/editor/addr.ts';
 import { eventOf, markOf, refKey, tupletOf, voiceOf } from '../src/editor/addr.ts';
 import * as C from '../src/editor/commands.ts';
-import { transposeSteps } from '../src/editor/context.ts';
+import { spelledName, transposeSteps } from '../src/editor/context.ts';
 import { neighborNote, syllableText } from '../src/editor/lyrics.ts';
 import type { OrnamentKind } from '../src/editor/similar.ts';
 import { eventsInMeasures } from '../src/editor/similar.ts';
@@ -142,6 +142,7 @@ function Txt({ value, onChange, placeholder }: { value: string; onChange: (v: st
   );
 }
 
+/** The value all of `xs` share, or `'mixed'` (also for an empty list). */
 const same = <T,>(xs: T[]): T | 'mixed' => (xs.length && xs.every((x) => x === xs[0]) ? xs[0] : 'mixed');
 const KEYS = Array.from({ length: 15 }, (_, i) => i - 7);
 
@@ -879,12 +880,7 @@ function GraceRows({ ref0, note }: { ref0: EvAddr; note: NoteEvent }) {
 function GraceSection({ r }: { r: Extract<Ref, { t: 'grace' }> }) {
   const g = (eventOf(score.value, r) as NoteEvent | undefined)?.graces?.[r.gi];
   if (!g) return null;
-  const name = g.pitches
-    .map(
-      (p) =>
-        `${p.pitch.step.toUpperCase()}${'#'.repeat(Math.max(0, p.pitch.alter))}${'b'.repeat(Math.max(0, -p.pitch.alter))}${p.pitch.octave}`,
-    )
-    .join(' ');
+  const name = g.pitches.map((p) => spelledName(p.pitch)).join(' ');
   return (
     <section>
       <Group title="Grace note">
@@ -921,10 +917,7 @@ function EventInfo({ ctx }: { ctx: EvSel }) {
         {notes.length === 1 &&
           notes[0].pitches.map((p) => (
             <span class="chip">
-              {p.pitch.step.toUpperCase()}
-              {'#'.repeat(Math.max(0, p.pitch.alter))}
-              {'b'.repeat(Math.max(0, -p.pitch.alter))}
-              {p.pitch.octave}
+              {spelledName(p.pitch)}
               {p.tie ? '⁀' : ''}
             </span>
           ))}

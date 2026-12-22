@@ -10,7 +10,7 @@ import { marksOf } from '../model.ts';
 import { must } from '../util.ts';
 
 /** A clef change that repeats the clef in force. */
-export interface RedundantClef {
+interface RedundantClef {
   /** The measure and the tick in it of the change. */
   mi: number;
   tick: number;

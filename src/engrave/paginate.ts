@@ -41,7 +41,8 @@ export interface Layout {
   measures: MeasureGeom[];
 }
 
-export interface PaginateOptions {
+/** How the finished systems are stacked on pages. */
+interface PaginateOptions {
   respectBreaks: boolean;
   justifyVertical: boolean;
   /** Width reserved left of the systems for the brace and the abbreviated staff labels. */

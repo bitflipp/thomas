@@ -616,7 +616,7 @@ class VoiceLineParser {
     this.at = fracParse(this.sc.take(/[\d/]+/y) ?? this.sc.fail('position expected'));
   }
 
-  /** Tuplet header  a:b(opts){ */
+  /** Reads a tuplet header: `a:b(opts){`. */
   private readTupletHeader(): void {
     const sc = this.sc;
     const [actual, normal] = must(sc.take(/(\d+):(\d+)/y))

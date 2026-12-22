@@ -92,7 +92,7 @@ test('marks and spans', () => {
   assert.equal(marksOf(s.measures[1].staves.rh)[0].type, 'stop');
   const idx = indexScore(s);
   const mk = marksOf(s.measures[0].staves.rh).find((m) => m.type === 'hairpin')!;
-  s = ok(C.removeMark(s, idx.mark.get(mk)!));
+  s = ok(C.removeMarks(s, [idx.mark.get(mk)!]));
   assert.equal(marksOf(s.measures[1].staves.rh).length, 0);
 });
 
@@ -220,15 +220,21 @@ test('slots: a point in a measure maps to the measure, staff and a nearby column
 test('beam groups and tremolos', () => {
   let s = load();
   for (let i = 0; i < 4; i++) s = C.enterNote(s, loc, (i * 3360) / 2, { base: 8, dots: 0 }, c4);
-  s = ok(C.makeBeam(s, loc, 0, 3));
+  const beamAll = () =>
+    C.setBeamMode(
+      s,
+      [1, 2, 3].map((idx) => ({ ...loc, idx })),
+      'join',
+    );
+  s = ok(beamAll());
   assert.match(show(s), /\[c4:8 c4 c4 c4\]/);
   s = ok(C.ungroup(s, { ...loc, idx: 1 }));
   assert.doesNotMatch(show(s), /\[/);
-  s = ok(C.makeBeam(s, loc, 0, 3));
+  s = ok(beamAll());
   s = ok(C.makeTremolo(s, loc, 0, 1, 2)); // This dissolves the longer beam group around the pair.
   assert.doesNotMatch(show(s), /\[/);
   s = ok(C.ungroup(s, { ...loc, idx: 1 }));
-  s = ok(C.makeBeam(s, loc, 0, 1));
+  s = ok(C.setBeamMode(s, [{ ...loc, idx: 1 }], 'join'));
   s = ok(C.makeTremolo(s, loc, 0, 1, 2)); // This replaces the two-note beam.
   assert.doesNotMatch(show(s), /\[/);
   assert.match(show(s), /trem2\{/);
@@ -257,7 +263,7 @@ test('staves: add, connect, move, remove', () => {
   assert.equal(s.groups.length, 1); // The original brace is kept.
   s = ok(C.setConnection(s, 1, 'bracket'));
   assert.deepEqual(C.connections(s), ['brace', 'bracket']);
-  s = ok(C.moveStaff(s, 's3', -1));
+  s = ok(C.moveStaffTo(s, 's3', 1));
   assert.deepEqual(
     s.staves.map((x) => x.id),
     ['rh', 's3', 'lh'],

@@ -25,20 +25,21 @@ import type { Score } from '../model.ts';
 import { flattenVoice, lengthOf, pitchMidi } from '../model.ts';
 import { must } from '../util.ts';
 
-export type ParallelKind = 'fifths' | 'octaves' | 'unisons';
+/** The perfect intervals the check knows. */
+type ParallelKind = 'fifths' | 'octaves' | 'unisons';
 
 /** How sure a violation is: it is there in every reading of the voice-leading, or only in some. */
-export type ParallelLevel = 'certain' | 'possible';
+type ParallelLevel = 'certain' | 'possible';
 
 /** A note in a violation: the head `pi` of the event at `ev`, with its absolute onset in ticks. */
-export interface ParallelNote {
+interface ParallelNote {
   ev: EvAddr;
   pi: number;
   tick: number;
 }
 
 /** One parallel interval: two voices form `kind` at one attack and again at the next. */
-export interface ParallelInterval {
+interface ParallelInterval {
   kind: ParallelKind;
   /** The corners in drawing order: the first voice then the second voice at the first attack, the second then the first voice at the next, so that the outline does not cross itself. */
   notes: [ParallelNote, ParallelNote, ParallelNote, ParallelNote];
@@ -50,8 +51,6 @@ export interface ParallelGroup {
   number: number;
   level: ParallelLevel;
   kinds: ParallelKind[];
-  /** How many intervals of each kind the group holds (a run of three fifths is 3); kinds that were not looked for are absent. */
-  counts: Partial<Record<ParallelKind, number>>;
   /** The notes by onset, then by voice. */
   notes: ParallelNote[];
   /** The intervals of the group, each with its four notes, by onset. */
@@ -202,7 +201,6 @@ class Flags {
   }
 
   readonly kinds = new Map<number, Set<ParallelKind>>();
-  private intervals = new Map<string, { kind: ParallelKind; id: number }>();
   /** The corners of every interval flagged, by key, so that one found twice counts once. */
   readonly quads = new Map<string, { kind: ParallelKind; ids: [number, number, number, number] }>();
 
@@ -230,11 +228,6 @@ class Flags {
     // (oblique motion) or both lines shifting register, not parallel motion.
     if (a1.midi % 12 === a2.midi % 12 && b1.midi % 12 === b2.midi % 12) return;
     this.quads.set(`${kind}:${[a1.id, b1.id, a2.id, b2.id].join(':')}`, { kind, ids: [a1.id, b1.id, b2.id, a2.id] });
-    for (const [x, y] of [
-      [ids[0], ids[1]],
-      [ids[2], ids[3]],
-    ])
-      this.intervals.set(`${kind}:${Math.min(x, y)}:${Math.max(x, y)}`, { kind, id: x });
     for (const id of ids) {
       if (!this.parent.has(id)) this.parent.set(id, id);
       const ks = this.kinds.get(id) ?? new Set();
@@ -248,18 +241,6 @@ class Flags {
   /** The root of the group that note `id` belongs to. */
   rootOf(id: number): number {
     return this.find(id);
-  }
-
-  /** The number of distinct intervals of each kind by group root. */
-  countsByRoot(): Map<number, Partial<Record<ParallelKind, number>>> {
-    const out = new Map<number, Partial<Record<ParallelKind, number>>>();
-    for (const { kind, id } of this.intervals.values()) {
-      const r = this.find(id);
-      const c = out.get(r) ?? {};
-      c[kind] = (c[kind] ?? 0) + 1;
-      out.set(r, c);
-    }
-    return out;
   }
 
   /** The flagged note ids by group root. */
@@ -499,7 +480,6 @@ function groupsOf(
   kinds: ParallelKind[],
   level: ParallelLevel,
 ): { first: Note; group: ParallelGroup }[] {
-  const counts = flags.countsByRoot();
   const intervalsByRoot = new Map<number, ParallelInterval[]>();
   for (const q of flags.quads.values()) {
     const r = flags.rootOf(q.ids[0]);
@@ -518,7 +498,6 @@ function groupsOf(
         number: 0,
         level,
         kinds: kinds.filter((k) => ks.has(k)),
-        counts: counts.get(root) ?? {},
         notes: g.map(asNote),
         intervals: (intervalsByRoot.get(root) ?? []).sort((a, b) => a.notes[0].tick - b.notes[0].tick),
         mi: first.ev.mi,

@@ -11,13 +11,12 @@ import { effect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Ref } from '../src/editor/addr.ts';
 import { refKey } from '../src/editor/addr.ts';
-import { clefAt, ottavaAt, plainAlter } from '../src/editor/context.ts';
+import { clefAt, ottavaAt, plainAlter, spelledName } from '../src/editor/context.ts';
 import type { HitIndex } from '../src/editor/hit.ts';
 import { dependentNotes, noteBoxes, primRef } from '../src/editor/hit.ts';
 import { posToY, staffPos } from '../src/engrave/prep.ts';
 import type { Prim } from '../src/engrave/scene.ts';
 import type { Engraved } from '../src/engrave/system.ts';
-import type { Pitch } from '../src/model.ts';
 import { pageToSvg } from '../src/render.ts';
 import { loadSmufl } from '../src/smufl.ts';
 import { must } from '../src/util.ts';
@@ -95,12 +94,6 @@ const ACCIDENTAL_GLYPHS = [
   'accidentalDoubleSharp',
 ];
 
-/** The name of a pitch for the preview label, such as `F#4` or `Bb3`. */
-function pitchName(p: Pitch): string {
-  const acc = p.alter > 0 ? '#'.repeat(p.alter) : 'b'.repeat(-p.alter);
-  return `${p.step.toUpperCase()}${acc}${p.octave}`;
-}
-
 /**
  * The label of the note input preview on page `page`: pitch, voice (`+` for a chord tone) and an open slur, above the
  * note about to be entered, which the would-be score (`shown`) already holds. When the entry would be refused there is
@@ -120,7 +113,7 @@ function CaretSvg({ page }: { page: number }) {
   const y = at.y + posToY(pos);
   const col = pv ? SEL : BAD;
   const why = pv ? undefined : refusalOf(n);
-  const label = `${pitchName(n.pitch)} ${n.chord ? '+' : ''}${n.voice}${slurFrom.value ? ' slur' : ''}${why ? `: ${why}` : ''}`;
+  const label = `${spelledName(n.pitch)} ${n.chord ? '+' : ''}${n.voice}${slurFrom.value ? ' slur' : ''}${why ? `: ${why}` : ''}`;
   // The label is never stroked: inside the note's group a stroke of one staff space would blot it out.
   const text = (
     <text x={at.x} y={Math.min(at.y, y) - 1.2} font-size="1.4" fill={col} stroke="none" font-family={GHOST_FONT}>

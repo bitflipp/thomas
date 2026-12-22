@@ -7,7 +7,7 @@
 // score has the same notes. Headless, so that it can be tested; `cli.ts` reads and writes the files.
 
 import type { CurvePoint, Pos, Score, SoftRegion, TimedEvent } from './model.ts';
-import { clampVel, flattenVoice, lengthOf, PPQ, validate } from './model.ts';
+import { clampVel, flattenVoice, lengthOf, PPQ, samePos, validate } from './model.ts';
 import type { HeadAt, Note } from './playback/sequence.ts';
 import { buildSequence, headKey, headStarts, measureStarts } from './playback/sequence.ts';
 import { must } from './util.ts';
@@ -22,13 +22,14 @@ export interface PianizerProject {
   softPedalRegions?: { startTick: number; endTick: number }[];
 }
 
-export interface RenditionOptions {
+/** What the import of a rendition can be told. */
+interface RenditionOptions {
   /** How far (in quarter notes) a note of the project may be from the head of the score it is matched to. Default: a half quarter. */
   tolerance?: number;
 }
 
 /** What the import did, for the person to judge whether it found the right notes. */
-export interface RenditionReport {
+interface RenditionReport {
   /** The notes of the project that were considered (muted ones are left out). */
   notes: number;
   /** How many of them were matched to a note of the score. */
@@ -132,8 +133,6 @@ function posOf(score: Score, measureStart: number[], total: number, abs: number)
 }
 
 /** Whether position `a` is the same as `b`. */
-const samePos = (a: Pos, b: Pos) => a.mi === b.mi && a.tick === b.tick;
-
 /** A curve of the project as points of the score; points at one position keep the last value, and values are clamped to the range. */
 function curveOf(
   pts: { tick: number; value: number }[],
@@ -212,6 +211,29 @@ function importCurves(
 }
 
 /**
+ * Records that `theirs` sounds `note`, a note of a head: the earliest note of a head is the one its values are taken
+ * from, and every one gives a stroke its velocity. `twin` marks a new match as copied from a unison head.
+ */
+function addToMatch(
+  matches: Map<string, Match>,
+  note: Note,
+  theirs: PianizerProject['notes'][number],
+  twin = false,
+): void {
+  const key = headKey(must(note.head));
+  const prior = matches.get(key);
+  if (!prior) {
+    const match: Match = { note, theirs, all: [theirs], byStroke: new Map([[note.start, theirs.velocity]]) };
+    if (twin) match.twin = true;
+    matches.set(key, match);
+    return;
+  }
+  prior.all.push(theirs);
+  prior.byStroke.set(note.start, theirs.velocity);
+  if (note.start < prior.note.start) Object.assign(prior, { note, theirs });
+}
+
+/**
  * Matches the notes of the project to the sounding notes of the score that have a head, one pitch at a time, and counts
  * what was matched in `report`. Returns the match of each head by `headKey`.
  */
@@ -260,21 +282,7 @@ function matchHeads(
       matchedTheirs.add(j);
       pairedMine.add(i);
       partner.set(i, j);
-      const note = e.mine[i];
-      const key = headKey(must(note.head));
-      const prior = matches.get(key);
-      if (!prior)
-        matches.set(key, {
-          note,
-          theirs: e.theirs[j],
-          all: [e.theirs[j]],
-          byStroke: new Map([[note.start, e.theirs[j].velocity]]),
-        });
-      else {
-        prior.all.push(e.theirs[j]);
-        prior.byStroke.set(note.start, e.theirs[j].velocity);
-        if (note.start < prior.note.start) Object.assign(prior, { note, theirs: e.theirs[j] });
-      }
+      addToMatch(matches, e.mine[i], e.theirs[j]);
     };
     for (const [li, j] of pairs) pair(leaders[li], j);
     // A project that kept every note of a unison has a note left for the other heads.
@@ -295,21 +303,8 @@ function matchHeads(
       const key = headKey(must(note.head));
       const prior = matches.get(key);
       if (twin < 0 || (prior && !prior.twin)) return;
-      const theirs = e.theirs[must(partner.get(twin))];
-      if (!prior) {
-        matches.set(key, {
-          note,
-          theirs,
-          all: [theirs],
-          byStroke: new Map([[note.start, theirs.velocity]]),
-          twin: true,
-        });
-        report.headsCopied++;
-      } else {
-        prior.all.push(theirs);
-        prior.byStroke.set(note.start, theirs.velocity);
-        if (note.start < prior.note.start) Object.assign(prior, { note, theirs });
-      }
+      addToMatch(matches, note, e.theirs[must(partner.get(twin))], true);
+      if (!prior) report.headsCopied++;
     });
     report.matched += pairCount;
     e.theirs.forEach((n, j) => {

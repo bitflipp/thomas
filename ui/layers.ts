@@ -24,8 +24,6 @@ import { hit, score, shownRef } from './state.ts';
 
 /** One place a layer points at. */
 export interface Finding {
-  /** The id of the layer that found it. */
-  layer: string;
   /** The measure and the tick in it where the finding starts. */
   mi: number;
   tick: number;
@@ -38,7 +36,7 @@ export interface Finding {
 }
 
 /** A layer: a title, and the findings it contributes while it is the chosen one. */
-export interface Layer {
+interface Layer {
   id: string;
   /** The name in the Layers menu. */
   label: string;
@@ -61,7 +59,6 @@ const parallelsOn = computed(() => activeLayer.value === 'parallels');
 const parallelFindings = computed<Finding[]>(() => {
   if (!parallelsOn.value) return [];
   return findParallels(score.value).map((g) => ({
-    layer: 'parallels',
     mi: g.mi,
     tick: g.tick,
     refs: g.notes.map((n) => ({ t: 'ev', ...n.ev, pi: n.pi })),
@@ -76,7 +73,6 @@ const clefsOn = computed(() => activeLayer.value === 'clefs');
 const clefFindings = computed<Finding[]>(() => {
   if (!clefsOn.value) return [];
   return findRedundantClefs(score.value).map((c) => ({
-    layer: 'clefs',
     mi: c.mi,
     tick: c.tick,
     refs: [{ t: 'mark' as const, ...c.mark }],
@@ -158,7 +154,7 @@ export const layerNotes = computed(() => {
 type Pt = { x: number; y: number };
 
 /** The part of an outline on one page: four corners, or the two heads of one attack when the outline runs over a system break. */
-export interface ShapePart {
+interface ShapePart {
   /** The outline: the index of the finding and of the shape in it. */
   id: string;
   page: number;

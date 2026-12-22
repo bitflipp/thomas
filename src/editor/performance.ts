@@ -7,7 +7,7 @@
 import type { Draft } from 'immer';
 import { produce } from 'immer';
 import type { CurvePoint, Performance, Pos, Score, SoftRegion } from '../model.ts';
-import { lengthOf } from '../model.ts';
+import { lengthOf, samePos } from '../model.ts';
 import { measureStarts } from '../playback/sequence.ts';
 import { EditError } from './voice.ts';
 
@@ -56,8 +56,6 @@ export function softTicks(score: Score): { from: number; to: number }[] {
 const before = (a: Pos, b: Pos) => a.mi < b.mi || (a.mi === b.mi && a.tick < b.tick);
 
 /** Whether two positions are the same. */
-const samePos = (a: Pos, b: Pos) => a.mi === b.mi && a.tick === b.tick;
-
 /** Removes what the performance does not hold (empty lists, an empty performance), so that a score without any has none. */
 function canonical(perf: Draft<Performance>): void {
   if (!perf.tempo?.length) delete perf.tempo;
@@ -120,13 +118,6 @@ export function removeCurvePoints(score: Score, name: CurveName, indices: number
   return edit(score, (perf) => {
     const gone = new Set(indices);
     perf[name] = (perf[name] ?? []).filter((_, i) => !gone.has(i));
-  });
-}
-
-/** Removes the whole curve or all una corda regions. */
-export function clearCurve(score: Score, name: CurveName | 'soft'): Score {
-  return edit(score, (perf) => {
-    delete perf[name];
   });
 }
 

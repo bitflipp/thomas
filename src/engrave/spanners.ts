@@ -1,7 +1,7 @@
 // Ties, slurs and the other spans that can cross system breaks. They are drawn after all systems exist
 // (planSpanners), against the skyline of the notes; marks.ts and lyrics.ts run from here as well.
 
-import type { LineEnd } from '../model.ts';
+import type { LineEnd, Pitch } from '../model.ts';
 import { pairLines, pitchStep } from '../model.ts';
 import { loadSmufl } from '../smufl.ts';
 import { must } from '../util.ts';
@@ -112,6 +112,11 @@ function curveTable(
   return { x, y, g };
 }
 
+/** The index of the head of `e` that sounds `pitch` (the same spelling), else -1. */
+function samePitchHead(e: EvL, pitch: Pitch): number {
+  return e.heads.findIndex((x) => pitchStep(x.pitch) === pitchStep(pitch) && x.pitch.alter === pitch.alter);
+}
+
 /** The tied head of `e` connects to the same pitch in the next event of the voice, unless a rest stands in between. */
 function findTieTarget(evs: EvL[], i: number, head: EvL['heads'][number]): { next?: EvL; nh: number } {
   for (let k = i + 1; k < evs.length && k <= i + 2; k++) {
@@ -120,9 +125,7 @@ function findTieTarget(evs: EvL[], i: number, head: EvL['heads'][number]): { nex
       if (candidate.ev.kind === 'rest' && candidate.ev.style !== 'hidden') break;
       continue;
     }
-    const nh = candidate.heads.findIndex(
-      (x) => pitchStep(x.pitch) === pitchStep(head.pitch) && x.pitch.alter === head.pitch.alter,
-    );
+    const nh = samePitchHead(candidate, head.pitch);
     return nh >= 0 ? { next: candidate, nh } : { nh };
   }
   return { nh: -1 };
@@ -140,9 +143,7 @@ function findOtherVoiceTarget(
   for (const c of timeOrder) {
     if (c.voice === e.voice || c.ev.kind !== 'note') continue;
     if (!(wrap ? c.mi === e.mi + 1 && c.start === 0 : c.mi === e.mi && c.start === end)) continue;
-    const nh = c.heads.findIndex(
-      (x) => pitchStep(x.pitch) === pitchStep(head.pitch) && x.pitch.alter === head.pitch.alter,
-    );
+    const nh = samePitchHead(c, head.pitch);
     if (nh >= 0) return { next: c, nh };
   }
   return { nh: -1 };
@@ -383,7 +384,7 @@ interface SpannerUnit {
  * What is not affected has its previous ties and slurs still right: they depend only on the system's own
  * notes and on the notes at the ends of the units.
  */
-export interface SpannerPlan {
+interface SpannerPlan {
   affected: Set<number>;
   sigs: string[];
   draw: () => void;
@@ -530,6 +531,56 @@ function tieAbove(e: EvL, hi: number): boolean {
   return e.stem === 'down';
 }
 
+/** One arc of a tie: the height it wants, and the drawing of it at a height (the halves of a broken tie share one). */
+interface TiePiece {
+  hgt: number;
+  draw: (hh: number) => void;
+}
+
+/** The arc of the tie of head `hi` of `e` from `xa` to `xb` at height `y` in system `ctx`; none if there is no room. */
+function tiePiece(
+  ctx: SysCtx,
+  e: EvL,
+  hi: number,
+  above: boolean,
+  xa: number,
+  xb: number,
+  y: number,
+): TiePiece | undefined {
+  const len = xb - xa;
+  if (len < 0.4) return undefined;
+  let hgt = Math.min(1.1, 0.4 + len * 0.045);
+  // Bulge further if something (accidentals of other voices ...) stands in the way: probe the arc
+  // (a parabola, factor f) at points along it against the skyline.
+  const sk = ctx.sky[e.staff];
+  for (let t = 0.1; t <= 0.9001; t += 0.05) {
+    const x = xa + len * t;
+    const f = 4 * t * (1 - t);
+    const o = above
+      ? sk.top(x - 0.35, x + 0.35, Number.POSITIVE_INFINITY, false, true)
+      : sk.bottom(x - 0.35, x + 0.35, Number.NEGATIVE_INFINITY, false, true); // Accidentals are crossed, not avoided.
+    if (!Number.isFinite(o)) continue;
+    const gap = above ? y - (o - 0.25) : o + 0.25 - y;
+    if (gap > 0 && gap < 3) hgt = Math.max(hgt, gap / (f * 0.95));
+  }
+  hgt = Math.min(hgt, 1.6, Math.max(0.4 + len * 0.045, 0.5 + 0.12 * len)); // A short tie never becomes a hump.
+  if (len < 2) hgt = Math.min(hgt, 0.05 + 0.25 * len); // Nor a steep stub.
+  return {
+    hgt,
+    draw: (hh: number) => {
+      ctx.prims[e.staff].push({
+        t: 'path',
+        d: crescent(xa, y, xb, y, hh, D.tieMidpointThickness as number, above, 0.1, TIE_SHAPE),
+        k: 'tie',
+        o: oid(e.heads[hi]),
+        r: e.ev,
+        n: hi,
+      });
+      ctx.sky[e.staff].add(xa, xb, above ? y - hh - 0.1 : y, above ? y : y + hh + 0.1, true);
+    },
+  };
+}
+
 /** Draws the tie from head `hi` of `e` to head `nh` of `next`, in two halves if it crosses a system break. */
 function drawTie(systems: SysCtx[], e: EvL, hi: number, next: EvL | undefined, nh: number): void {
   const h = e.heads[hi];
@@ -551,12 +602,7 @@ function drawTie(systems: SysCtx[], e: EvL, hi: number, next: EvL | undefined, n
   // The tied heads of a chord share their reach and arch height, so that the upper and lower
   // ties are mirror images of each other (`sibs` are all tied heads of this event).
   const sibs = e.heads.map((_x, i) => i).filter((i) => e.heads[i].tie);
-  const nextOf = (i: number): number =>
-    next
-      ? next.heads.findIndex(
-          (x) => pitchStep(x.pitch) === pitchStep(e.heads[i].pitch) && x.pitch.alter === e.heads[i].pitch.alter,
-        )
-      : -1;
+  const nextOf = (i: number): number => (next ? samePitchHead(next, e.heads[i].pitch) : -1);
   const flagged = e.stem === (above ? 'up' : 'down') && e.te.ev.dur.base >= 8 && !e.beam && !e.tremPair;
   const x0Plain = e.x + h.dx + g.hw + 0.12 + (dots ? 0.4 + DOT_STEP * dots : 0);
   let x0 = x0Plain;
@@ -564,55 +610,14 @@ function drawTie(systems: SysCtx[], e: EvL, hi: number, next: EvL | undefined, n
   if (ledgerStart) x0 = Math.max(x0, e.x + h.dx + g.hw + ledgerExt + 0.1);
   if (flagged) x0 = Math.max(x0, g.stemX + sm.bbox(flagGlyph(beamLevels(e.te.ev.dur.base), above)).x1 + 0.1);
   const si = systems[e.mi >= 0 ? sysOfIndex(systems, e.mi) : 0];
-  const thick = D.tieMidpointThickness as number;
-  const place = (
-    ctx: SysCtx,
-    xa: number,
-    xb: number,
-    y: number,
-  ): { hgt: number; draw: (hh: number) => void } | undefined => {
-    const len = xb - xa;
-    if (len < 0.4) return undefined;
-    let hgt = Math.min(1.1, 0.4 + len * 0.045);
-    // Bulge further if something (accidentals of other voices ...) stands in the way: probe the arc
-    // (a parabola, factor f) at points along it against the skyline.
-    const sk = ctx.sky[e.staff];
-    for (let t = 0.1; t <= 0.9001; t += 0.05) {
-      const x = xa + len * t;
-      const f = 4 * t * (1 - t);
-      const o = above
-        ? sk.top(x - 0.35, x + 0.35, Number.POSITIVE_INFINITY, false, true)
-        : sk.bottom(x - 0.35, x + 0.35, Number.NEGATIVE_INFINITY, false, true); // Accidentals are crossed, not avoided.
-      if (!Number.isFinite(o)) continue;
-      const gap = above ? y - (o - 0.25) : o + 0.25 - y;
-      if (gap > 0 && gap < 3) hgt = Math.max(hgt, gap / (f * 0.95));
-    }
-    hgt = Math.min(hgt, 1.6, Math.max(0.4 + len * 0.045, 0.5 + 0.12 * len)); // A short tie never becomes a hump.
-    if (len < 2) hgt = Math.min(hgt, 0.05 + 0.25 * len); // Nor a steep stub.
-    return {
-      hgt,
-      draw: (hh: number) => {
-        ctx.prims[e.staff].push({
-          t: 'path',
-          d: crescent(xa, y, xb, y, hh, thick, above, 0.1, TIE_SHAPE),
-          k: 'tie',
-          o: oid(h),
-          r: e.ev,
-          n: hi,
-        });
-        ctx.sky[e.staff].add(xa, xb, above ? y - hh - 0.1 : y, above ? y : y + hh + 0.1, true);
-      },
-    };
-  };
-  type Piece = { hgt: number; draw: (hh: number) => void };
   // A tie stops short of a signature change or a small clef it would run through and goes on after it, so a
   // stretch of tie can come in several pieces, each drawn at its own height.
   // Only a tie inside the staff meets them (it bulges by at most about a space).
-  const pieces = (ctx: SysCtx, xa: number, xb: number, yy: number): Piece[] =>
+  const pieces = (ctx: SysCtx, xa: number, xb: number, yy: number): TiePiece[] =>
     cutAround(xa, xb, (above ? yy > 0 && yy - 1 < 4 : yy < 4 && yy + 1 > 0) ? tieBlocks(ctx, e.staff) : [])
-      .map(([a, b]) => place(ctx, a, b, yy))
-      .filter((p): p is Piece => !!p);
-  const solo = (ps: Piece[]) => {
+      .map(([a, b]) => tiePiece(ctx, e, hi, above, a, b, yy))
+      .filter((p): p is TiePiece => !!p);
+  const solo = (ps: TiePiece[]) => {
     for (const p of ps) p.draw(p.hgt);
   };
   if (!next || nh < 0) {

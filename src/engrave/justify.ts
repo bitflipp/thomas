@@ -10,7 +10,8 @@ import { courtesyRoom, courtesyTime, prefixWidth } from './signatures.ts';
 import type { MeasureSpacing, PlacedMeasure } from './spacing.ts';
 import { MIN_CLEARANCE, placeMeasure } from './spacing.ts';
 
-export interface JustifyOptions {
+/** How a system is stretched to its width, and where to report one that does not fit. */
+interface JustifyOptions {
   /** Justify the last system however short it is. */
   fillLast?: boolean;
   warn: (m: string) => void;
@@ -101,7 +102,6 @@ export function justifySystem(
     sky: Array.from({ length: nStaves }, () => new Skyline()),
     staffY: [],
     barlines: [],
-    tupletBoxes: [],
     gap: new Array(nStaves).fill(CROSS_GAP0),
     gapNeed: new Array(nStaves).fill(0),
   };

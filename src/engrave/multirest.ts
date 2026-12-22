@@ -11,7 +11,7 @@ import type { MeasureSpacing } from './spacing.ts';
 import { COMPRESS, placeMeasure } from './spacing.ts';
 
 /** The runs: the length of the run that starts at a measure, and the measures swallowed after the first. */
-export interface MultiRuns {
+interface MultiRuns {
   len: Map<number, number>;
   absorbed: Set<number>;
 }

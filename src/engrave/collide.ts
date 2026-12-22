@@ -15,7 +15,8 @@ import { must } from '../util.ts';
 import type { Kind, Page, Prim } from './scene.ts';
 import { textWidth } from './textmetrics.ts';
 
-export type Scope = 'own' | 'any';
+/** Whether an allowed overlap needs both primitives to belong to one owner or group (`own`) or not (`any`). */
+type Scope = 'own' | 'any';
 
 /** Pairs of element kinds that may overlap. `own`: only when both belong to the same object / group. */
 const ALLOW: readonly [Kind, Kind, Scope][] = [
@@ -78,7 +79,8 @@ interface Shape {
   boxy: boolean;
 }
 
-export interface Collision {
+/** Two primitives of a page that overlap although their kinds may not. */
+interface Collision {
   page: number;
   a: Prim;
   b: Prim;

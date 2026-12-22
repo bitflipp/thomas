@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { must } from '../src/util.ts';
 
 /** One entry of a dropdown: its value, the text (and optional icon) shown for it, and whether it can be picked. */
-export type DropdownOpt<T> = {
+type DropdownOpt<T> = {
   value: T;
   label: string;
   icon?: preact.ComponentChildren;

@@ -16,7 +16,7 @@ import { planSystems } from './linebreak.ts';
 import { absorbedSpacing, findMultiRuns, multiRestSpacing } from './multirest.ts';
 import type { Layout, PlacedSystem } from './paginate.ts';
 import { paginate } from './paginate.ts';
-import type { MeasureEntry, PrepCache } from './prep.ts';
+import type { MeasureEntry, Prepared, PrepCache } from './prep.ts';
 import { prepare } from './prep.ts';
 import type { Page, Prim } from './scene.ts';
 import { courtesyTime } from './signatures.ts';
@@ -28,6 +28,7 @@ import { leftRooms } from './stafflabels.ts';
 export type { Layout, MeasureGeom, SystemGeom } from './paginate.ts';
 export { clefGlyph } from './signatures.ts';
 
+/** What a caller of `engrave` can choose. */
 export interface EngraveOptions {
   /** Honor the score's `breakBefore` flags (default true). */
   respectBreaks?: boolean;
@@ -45,7 +46,7 @@ export interface EngraveOptions {
 }
 
 /** The part of the previous run that the next one may reuse. Make one with `createEngraveCache` and pass it to every `engrave` of the same document. */
-export interface EngraveCache {
+interface EngraveCache {
   prep: PrepCache;
   /** Per system of the previous run: what it was made from and the drawing context holding the result. */
   systems: CachedSystem[];
@@ -136,6 +137,69 @@ export interface Engraved {
   placed: PlacedSystem[];
 }
 
+/**
+ * The spacing of every measure, in its two variants (normal and first in a system), with the runs of multi-measure rests
+ * folded into their first measure when the page asks for them (which sets `prep.multi` and `prep.absorbed`).
+ */
+function spaceMeasures(prep: Prepared, forcedBreaks: Set<number>): [MeasureSpacing[], MeasureSpacing[]] {
+  /**
+   * Both variants of a measure's spacing are made together (they write onto the same records), and kept with its cache entry.
+   */
+  const spacing = (mi: number): [MeasureSpacing, MeasureSpacing] => {
+    const e = prep.entries?.[mi];
+    if (!e) {
+      const sp = spaceMeasure(prep, mi);
+      return [sp, sp];
+    }
+    if (!(e.spN && e.spF)) e.spN = e.spF = spaceMeasure(prep, mi);
+    return [e.spN, e.spF];
+  };
+  const spacings = prep.score.measures.map((_, mi) => spacing(mi));
+  if (prep.score.page.multiRests) {
+    const runs = findMultiRuns(prep, forcedBreaks);
+    prep.multi = runs.len;
+    prep.absorbed = runs.absorbed;
+    // The run's spacing is made new every time: the cache entries keep the spacing of the measures on their own.
+    for (const [start, n] of runs.len) {
+      const last = spacings[start + n - 1][0];
+      spacings[start] = [multiRestSpacing(spacings[start][0], n, last), multiRestSpacing(spacings[start][1], n, last)];
+      for (let mi = start + 1; mi < start + n; mi++)
+        spacings[mi] = [absorbedSpacing(spacings[mi][0]), absorbedSpacing(spacings[mi][1])];
+    }
+  }
+  return [spacings.map((s) => s[0]), spacings.map((s) => s[1])];
+}
+
+/**
+ * Finalizes the systems (staff distances, staff lines, signatures, barlines). A system kept from the last run that
+ * compares equal to its snapshot takes over the finished result; `finals` are the snapshots for the next run.
+ */
+function finalizeSystems(
+  systems: SysCtx[],
+  kept: Set<SysCtx>,
+  numbering: MeasureNumbering,
+  cache: EngraveCache | undefined,
+): { done: FinalizedSystem[]; finals: (FinalSnapshot | undefined)[] } {
+  const oldFinal = new Map<SysCtx, FinalSnapshot | undefined>(cache?.systems.map((c) => [c.ctx, c.final]));
+  const finals: (FinalSnapshot | undefined)[] = [];
+  const done: FinalizedSystem[] = systems.map((ctx, i) => {
+    if (!cache) return finalizeSystem(ctx, numbering);
+    const key = `${ctx.index}|${numbering}|${ctx.prep.score.measures.length}`;
+    const old = kept.has(ctx) ? oldFinal.get(ctx) : undefined;
+    if (old && sameAsSnapshot(ctx, old, key)) {
+      finals[i] = old;
+      return old.done;
+    }
+    const base = ctx.base;
+    const post = ctx.prims.map((p, s) => p.slice(base?.prims[s] ?? 0).map((q) => ({ ...q })));
+    const extents = ctx.sky.map((k) => k.extent());
+    const d = finalizeSystem(ctx, numbering);
+    finals[i] = { key, post, extents, done: d };
+    return d;
+  });
+  return { done, finals };
+}
+
 /** Engraves the whole score. Vertical sizes are only known after the spanners are placed, so the staff distances come last. */
 export function engrave(score: Score, opts: EngraveOptions = {}): Engraved {
   const respectBreaks = opts.respectBreaks ?? true;
@@ -149,38 +213,12 @@ export function engrave(score: Score, opts: EngraveOptions = {}): Engraved {
   const indent = rooms.first - rooms.later;
   const widthOf = (plan: SysPlan) => (plan.a === 0 ? lineWidth - indent : lineWidth);
 
-  /**
-   * Both variants of a measure's spacing are made together (they write onto the same records), and kept with its cache entry.
-   */
-  const spacing = (mi: number): [MeasureSpacing, MeasureSpacing] => {
-    const e = prep.entries?.[mi];
-    if (!e) {
-      const sp = spaceMeasure(prep, mi);
-      return [sp, sp];
-    }
-    if (!(e.spN && e.spF)) e.spN = e.spF = spaceMeasure(prep, mi);
-    return [e.spN, e.spF];
-  };
-  const spacings = score.measures.map((_, mi) => spacing(mi));
   const forcedBreaks = new Set<number>();
   if (respectBreaks)
     score.measures.forEach((m, mi) => {
       if (m.breakBefore) forcedBreaks.add(mi);
     });
-  if (score.page.multiRests) {
-    const runs = findMultiRuns(prep, forcedBreaks);
-    prep.multi = runs.len;
-    prep.absorbed = runs.absorbed;
-    // The run's spacing is made new every time: the cache entries keep the spacing of the measures on their own.
-    for (const [start, n] of runs.len) {
-      const last = spacings[start + n - 1][0];
-      spacings[start] = [multiRestSpacing(spacings[start][0], n, last), multiRestSpacing(spacings[start][1], n, last)];
-      for (let mi = start + 1; mi < start + n; mi++)
-        spacings[mi] = [absorbedSpacing(spacings[mi][0]), absorbedSpacing(spacings[mi][1])];
-    }
-  }
-  const spacingNormal = spacings.map((s) => s[0]);
-  const spacingFirstInSystem = spacings.map((s) => s[1]);
+  const [spacingNormal, spacingFirstInSystem] = spaceMeasures(prep, forcedBreaks);
   const plans = planSystems(prep, spacingNormal, spacingFirstInSystem, lineWidth, forcedBreaks, indent);
 
   const warn = opts.warn ?? (() => undefined);
@@ -204,23 +242,7 @@ export function engrave(score: Score, opts: EngraveOptions = {}): Engraved {
   drawNotesAndSpanners(systems, kept);
 
   const numbering: MeasureNumbering = opts.measureNumbers ?? 'system';
-  const oldFinal = new Map<SysCtx, FinalSnapshot | undefined>(cache?.systems.map((c) => [c.ctx, c.final]));
-  const finals: (FinalSnapshot | undefined)[] = [];
-  const done: FinalizedSystem[] = systems.map((ctx, i) => {
-    if (!cache) return finalizeSystem(ctx, numbering);
-    const key = `${ctx.index}|${numbering}|${score.measures.length}`;
-    const old = kept.has(ctx) ? oldFinal.get(ctx) : undefined;
-    if (old && sameAsSnapshot(ctx, old, key)) {
-      finals[i] = old;
-      return old.done;
-    }
-    const base = ctx.base;
-    const post = ctx.prims.map((p, s) => p.slice(base?.prims[s] ?? 0).map((q) => ({ ...q })));
-    const extents = ctx.sky.map((k) => k.extent());
-    const d = finalizeSystem(ctx, numbering);
-    finals[i] = { key, post, extents, done: d };
-    return d;
-  });
+  const { done, finals } = finalizeSystems(systems, kept, numbering, cache);
   if (cache && prep.entries) {
     const entries = prep.entries;
     cache.scoreKey = scoreKey;

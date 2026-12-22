@@ -49,6 +49,7 @@ export function posToY(pos: number): number {
   return 4 - pos / 2;
 }
 
+/** A note head's layout record. */
 export interface HeadL {
   pos: number; // This is the written staff position.
   pitch: Pitch; // This is the sounding pitch.
@@ -64,13 +65,14 @@ export interface HeadL {
 }
 
 /** A grace note (or chord) in front of an event: its heads and, once spaced, where it stands relative to the event's x. */
-export interface GraceL {
+interface GraceL {
   g: Grace;
   heads: HeadL[];
   dx: number; // This is the left edge of the heads, relative to the event's notehead x (set during spacing).
   hw: number; // This is the head width.
 }
 
+/** The layout record of an event, which all later phases share and write their results onto. */
 export interface EvL {
   id: number;
   mi: number; // This is the measure index.
@@ -106,6 +108,7 @@ export interface EvL {
   shiftDx: number;
 }
 
+/** A beam over a group of events. */
 export interface BeamL {
   evs: EvL[]; // These are all members, including rests.
   notes: EvL[]; // These are the members that are notes.
@@ -114,13 +117,15 @@ export interface BeamL {
   crossY?: [number, number]; // For a cross-staff beam these are the top and bottom edge (y in the voice's staff, set when drawn).
 }
 
-export interface StaffMeasureL {
+/** What one staff holds in one measure. */
+interface StaffMeasureL {
   evs: EvL[]; // These are the events drawn on this staff (all voices, including cross-staff arrivals), sorted by start and voice.
   voices: { id: number; evs: EvL[] }[]; // These are the voices of this staff, with all their events wherever they are drawn.
   byTime: EvL[]; // These are the events of the voices of this staff (wherever drawn), sorted by start and then voice.
   marks: Mark[];
 }
 
+/** The whole score prepared for spacing and drawing. */
 export interface Prepared {
   score: Score;
   measures: StaffMeasureL[][]; // The list is indexed by measure, then by staff.

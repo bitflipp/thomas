@@ -16,24 +16,30 @@ export function beatOf(tick: number): number {
   return Math.round((tick / PPQ + 1) * 100) / 100;
 }
 
+/** The letter name of a pitch. */
 export type Step = 'c' | 'd' | 'e' | 'f' | 'g' | 'a' | 'b';
 export const STEPS: Step[] = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];
 
+/** A spelled pitch. */
 export interface Pitch {
   step: Step;
   alter: number; // The alteration ranges from -2 to 2 semitones.
   octave: number; // The octave uses scientific pitch notation, where c4 is middle C.
 }
 
+/** A note value as the denominator of a whole note (1 = whole, 4 = quarter). */
 export type BaseDur = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128;
 
+/** A written duration: a note value and its augmentation dots. */
 export interface Dur {
   base: BaseDur;
   dots: number;
 }
 
-export type AccOverride = 'force' | 'cautionary';
+/** Forces an accidental to be printed: plain, or in parentheses. */
+type AccOverride = 'force' | 'cautionary';
 
+/** One head of a note or chord, with its tie and expression. */
 export interface NotePitch {
   pitch: Pitch;
   tie?: boolean; // The note is tied to the next note of the same pitch.
@@ -52,9 +58,11 @@ export interface NotePitch {
   gate?: number;
 }
 
+/** The articulation marks of a note. */
 export type Articulation = 'accent' | 'marcato' | 'staccato';
 
-export interface SlurStart {
+/** The start of a slur; the stop with the same id ends it. */
+interface SlurStart {
   id: number;
   side?: 'above' | 'below';
   skewed?: boolean; // The engraver may skew the slur to hug a low side; otherwise it is a symmetric arc (unless an obstacle forces a skew).
@@ -70,6 +78,7 @@ export interface LineStart {
   head?: number; // The index of the chord pitch the line is attached to; absent: the chord as a whole (always absent for a single note).
 }
 
+/** The end of a line between two notes. */
 export interface LineStop {
   id: number;
   head?: number; // The index of the chord pitch the line is attached to; absent: the chord as a whole (always absent for a single note).
@@ -82,7 +91,8 @@ export interface Grace {
   slash?: boolean; // The grace note is an acciaccatura (struck through) rather than an appoggiatura.
 }
 
-export interface EventBase {
+/** What notes and rests have in common. */
+interface EventBase {
   dur: Dur;
   stem?: 'up' | 'down';
   staff?: string; // For a cross-staff note this is the other staff it is drawn on (default: the staff of the voice); stem and beam stay with the voice.
@@ -105,6 +115,7 @@ export interface Syllable {
   extend?: boolean; // An extender line follows the syllable (a melisma over the next notes).
 }
 
+/** A note or chord. */
 export interface NoteEvent extends EventBase {
   kind: 'note';
   pitches: NotePitch[]; // The pitches are ordered from low to high.
@@ -119,16 +130,20 @@ export interface NoteEvent extends EventBase {
   noBeam?: boolean; // The note stays unbeamed although the automatic beaming would join it to its neighbors.
 }
 
-export type RestStyle = 'normal' | 'hidden' | 'measure'; // A hidden rest is a spacer, and a measure rest is a whole-measure rest (its `dur` is informational).
+/** How a rest is shown. */
+type RestStyle = 'normal' | 'hidden' | 'measure'; // A hidden rest is a spacer, and a measure rest is a whole-measure rest (its `dur` is informational).
 
+/** A rest. */
 export interface RestEvent extends EventBase {
   kind: 'rest';
   style: RestStyle;
   display?: Pitch; // This forces the vertical position.
 }
 
+/** A note or a rest, the leaf of a voice tree. */
 export type Event = NoteEvent | RestEvent;
 
+/** Items played in the time of `normal` instead of `actual` of their value. */
 export interface TupletGroup {
   kind: 'tuplet';
   actual: number;
@@ -159,8 +174,10 @@ export interface TremoloGroup {
   items: Item[];
 }
 
+/** A node of a voice tree. */
 export type Item = Event | TupletGroup | BeamGroup | TremoloGroup;
 
+/** One voice of a staff in one measure. */
 export interface Voice {
   id: number;
   items: Item[];
@@ -174,11 +191,13 @@ export type Ornament = 'mordent' | 'mordent-inverted' | 'turn' | 'turn-inverted'
 /** A fermata's shape besides the normal round one: short (angled, MusicXML `angled`) and long (square). */
 export type FermataShape = 'short' | 'long';
 
-export type Placement = 'above' | 'below';
+/** The side of the staff a mark is put on. */
+type Placement = 'above' | 'below';
 
 /** Dynamics, hairpins and text can also sit `between` their staff and its neighbor (below the upper one, above the lower one), centered in the gap: for piano parts, where one dynamic serves both hands. */
 export type MarkPlacement = Placement | 'between';
 
+/** What a mark is, without the position it hangs at. */
 export type MarkBody =
   | { type: 'dynamic'; text: string; placement?: MarkPlacement }
   | { type: 'hairpin'; kind: 'cresc' | 'dim'; id: number; placement?: MarkPlacement }
@@ -203,21 +222,25 @@ export type TimedMark = MarkBody & { tick: number };
  */
 export type Mark = TimedMark & { voice: number; idx: number; k: number };
 
+/** The content of one staff in one measure. */
 export interface StaffMeasure {
   voices: Voice[];
 }
 
+/** A time signature. */
 export interface TimeSig {
   beats: number;
   beatType: number;
 }
 
+/** A clef: its sign, the line it sits on and an octave shift. */
 export interface Clef {
   sign: 'G' | 'F' | 'C';
   line: number;
   octave?: number;
 }
 
+/** One measure of the score, across all staves. */
 export interface Measure {
   /** Set where the time signature changes (always on the first measure). */
   time?: TimeSig;
@@ -243,6 +266,7 @@ export interface Measure {
   staves: Record<string, StaffMeasure>;
 }
 
+/** A staff of the score. */
 export interface StaffDef {
   id: string;
   clef: Clef;
@@ -252,18 +276,21 @@ export interface StaffDef {
   abbr?: string;
 }
 
-export interface StaffGroup {
+/** A brace or bracket joining staves. */
+interface StaffGroup {
   kind: 'brace' | 'bracket';
   staves: string[];
 }
 
-export interface Meta {
+/** The titles and credits of a score. */
+interface Meta {
   title?: string;
   subtitle?: string;
   composer?: string;
   rights?: string;
 }
 
+/** The page geometry and the engraving settings stored with the score. */
 export interface PageSetup {
   /** Page size and margin in millimeters. */
   width: number;
@@ -288,6 +315,9 @@ export interface Pos {
   mi: number;
   tick: number;
 }
+
+/** Whether two positions are the same. */
+export const samePos = (a: Pos, b: Pos): boolean => a.mi === b.mi && a.tick === b.tick;
 
 /** A control point of a performance curve. */
 export interface CurvePoint {
@@ -314,6 +344,7 @@ export interface Performance {
   soft?: SoftRegion[];
 }
 
+/** A whole piece: the root of the model. */
 export interface Score {
   meta: Meta;
   page: PageSetup;
@@ -381,13 +412,13 @@ export function isEvent(i: Item): i is Event {
   return i.kind === 'note' || i.kind === 'rest';
 }
 
+/** An event of a flattened voice, with its position and the groups around it. */
 export interface TimedEvent {
   ev: Event;
   start: number; // This is the number of ticks from the measure start.
   ticks: number;
   tm: { actual: number; normal: number }[]; // These are the enclosing tuplets, outermost first.
   tuplets: TupletGroup[]; // These are the enclosing tuplets, outermost first.
-  beamGroup?: BeamGroup;
   tremolo?: TremoloGroup;
   index: number;
 }
@@ -396,7 +427,7 @@ export interface TimedEvent {
 export function flattenVoice(v: Voice): TimedEvent[] {
   const out: TimedEvent[] = [];
   let t = 0;
-  const walk = (items: Item[], tuplets: TupletGroup[], bg?: BeamGroup, tr?: TremoloGroup) => {
+  const walk = (items: Item[], tuplets: TupletGroup[], tr?: TremoloGroup) => {
     for (const it of items) {
       if (isEvent(it)) {
         let ticks = baseTicks(it.dur);
@@ -408,14 +439,13 @@ export function flattenVoice(v: Voice): TimedEvent[] {
           ticks,
           tm: tuplets.map((x) => ({ actual: x.actual, normal: x.normal })),
           tuplets,
-          beamGroup: bg,
           tremolo: tr,
           index: out.length,
         });
         t += ticks;
-      } else if (isTuplet(it)) walk(it.items, [...tuplets, it], bg, tr);
-      else if (isBeam(it)) walk(it.items, tuplets, it, tr);
-      else walk(it.items, tuplets, bg, it);
+      } else if (isTuplet(it)) walk(it.items, [...tuplets, it], tr);
+      else if (isBeam(it)) walk(it.items, tuplets, tr);
+      else walk(it.items, tuplets, it);
     }
   };
   walk(v.items, []);
@@ -520,7 +550,7 @@ export function pairLines<T>(ends: LineEnd<T>[]): {
 }
 
 /** Where a line end sits, as an event address. */
-export interface LineAt {
+interface LineAt {
   ev: Event;
   mi: number;
   staff: string;

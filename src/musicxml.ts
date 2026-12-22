@@ -19,7 +19,8 @@ import { must } from './util.ts';
 import type { XNode } from './xml.ts';
 import { child, children, parseXml, text } from './xml.ts';
 
-export interface ImportOptions {
+/** What a MusicXML import can be told to keep or report. */
+interface ImportOptions {
   /** Keep the stem directions of the source (by default they are left to the engraver). */
   keepStems?: boolean;
   /** Keep the source's system and page breaks (by default they are dropped). */

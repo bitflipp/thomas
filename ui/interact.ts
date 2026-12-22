@@ -10,7 +10,7 @@ import { signal } from '@preact/signals';
 import type { EvAddr, Ref } from '../src/editor/addr.ts';
 import { eventOf, markOf, refKey, voiceOf } from '../src/editor/addr.ts';
 import * as C from '../src/editor/commands.ts';
-import { pitchAtPos } from '../src/editor/context.ts';
+import { pitchAtPos, spelledName } from '../src/editor/context.ts';
 import type { Box, HitIndex, Target } from '../src/editor/hit.ts';
 import { eventAtX, hitTest, marquee, measureAt, measureAtStaff, posAtY, snapTick } from '../src/editor/hit.ts';
 import type { OrnamentKind } from '../src/editor/similar.ts';
@@ -54,6 +54,7 @@ import {
 // The overlay: ghost notes, marquee boxes and other temporary drawings that the pointer handling
 // below shows on top of the engraved pages. They are not part of the score.
 
+/** A temporary drawing over a page. */
 export type Ghost =
   | { kind: 'bar'; page: number; x: number; top: number }
   | {
@@ -98,14 +99,15 @@ export const takeZoomAnchor = () => {
   return a;
 };
 
-export interface Where {
+/** A point on a page, in staff spaces. */
+interface Where {
   page: number;
   x: number;
   y: number;
 }
 
 /** Client coordinates -> page and staff-space coordinates (the nearest page when outside all). */
-export function locate(cx: number, cy: number): Where | undefined {
+function locate(cx: number, cy: number): Where | undefined {
   const res = engraved.peek();
   if (!res) return undefined;
   let best = -1;
@@ -554,7 +556,7 @@ function dragHeadGhost(d: Extract<Drag, { k: 'head' }>, e: PointerEvent, w: Wher
     pos,
     top: g.y,
     w: d.target.bbox.x1 - d.target.bbox.x0,
-    label: `${p.step.toUpperCase()}${'#'.repeat(Math.max(0, p.alter))}${'b'.repeat(Math.max(0, -p.alter))}${p.octave}`,
+    label: spelledName(p),
   };
 }
 

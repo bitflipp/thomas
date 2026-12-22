@@ -15,6 +15,7 @@ import { must } from '../util.ts';
 import type { EvAddr, Ref, ScoreIndex } from './addr.ts';
 import { eventOf, indexScore, markOf, refKey, tupletOf, voiceOf } from './addr.ts';
 
+/** An axis-aligned rectangle, in staff spaces on a page. */
 export interface Box {
   x0: number;
   y0: number;
@@ -22,6 +23,7 @@ export interface Box {
   y1: number;
 }
 
+/** Something on a page that the pointer can hit, with the ref that names it. */
 export interface Target {
   page: number;
   ref: Ref;
@@ -37,6 +39,7 @@ export interface Target {
   prio: number;
 }
 
+/** The hit targets of an engraving, with the layout and the address index they were built from. */
 export interface HitIndex {
   targets: Target[];
   byPage: Target[][];
@@ -149,7 +152,7 @@ function pathNumbers(p: Extract<Prim, { t: 'path' }>): number[] {
   return out;
 }
 
-/** Points along the first (upper) curve of a crescent path "M x y C ... " */
+/** Points along the first (upper) curve of a crescent path "M x y C ... ". */
 function curvePts(p: Prim): { x: number; y: number }[] {
   if (p.t === 'line')
     return [
@@ -375,24 +378,19 @@ export function xOfTick(g: MeasureGeom, len: number, tick: number): number {
 }
 
 /** The rhythmic position nearest to x: an existing column or a multiple of `grid` ticks (`'events'`: columns only, where marks can hang). */
-export function snapTick(
-  g: MeasureGeom,
-  len: number,
-  x: number,
-  grid: number | 'events',
-): { tick: number; x: number; onColumn: boolean } {
+export function snapTick(g: MeasureGeom, len: number, x: number, grid: number | 'events'): { tick: number; x: number } {
   const cand = new Map<number, boolean>();
   if (grid !== 'events') for (let t = 0; t < len; t += grid) cand.set(t, false);
   else if (!g.cols.some((c) => c.tick < len)) cand.set(0, false);
   for (const c of g.cols) if (c.tick < len) cand.set(c.tick, true);
-  let best = { tick: 0, x: xOfTick(g, len, 0), onColumn: false };
+  let best = { tick: 0, x: xOfTick(g, len, 0) };
   let bd = Number.POSITIVE_INFINITY;
   for (const [t, col] of cand) {
     const cx = xOfTick(g, len, t);
     const d = Math.abs(cx - x) - (col ? 0.15 : 0);
     if (d < bd) {
       bd = d;
-      best = { tick: t, x: cx, onColumn: col };
+      best = { tick: t, x: cx };
     }
   }
   return best;
@@ -458,7 +456,7 @@ function endNoteOf(score: Score, ref: Extract<Ref, { t: 'slur' | 'tie' }>): EvAd
 }
 
 /** An event address that may name one head of a chord (`pi`) instead of the whole event. */
-export type HeadAddr = EvAddr & { pi?: number };
+type HeadAddr = EvAddr & { pi?: number };
 
 /** The two notes of a line: the one it starts at and the one carrying the matching stop. */
 function lineNotes(score: Score, ref: Extract<Ref, { t: 'line' }>): HeadAddr[] {
