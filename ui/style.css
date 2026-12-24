@@ -845,11 +845,6 @@ kbd {
 .staves .btns button {
   margin: 0;
 }
-.staves .btns.staffacts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--w-btn), 1fr));
-  margin: var(--sp-1) 0 var(--sp-2);
-}
 
 /* The dropdown (ui/Dropdown.tsx): a button with a chevron, used for every choice from a list */
 button.dd {
@@ -889,7 +884,8 @@ button.dd {
   overflow: auto;
   box-sizing: border-box;
 }
-.dd-list [role="option"] {
+.dd-list [role="option"],
+.dd-list [role="menuitem"] {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -898,11 +894,15 @@ button.dd {
   cursor: pointer;
   white-space: nowrap;
 }
-.dd-list [role="option"].on {
+.dd-list [role="option"].on,
+.dd-list [role="menuitem"].on {
   background: var(--accent-soft);
 }
 .dd-list [role="option"][aria-selected="true"] {
   color: var(--accent);
+}
+.dd-list [role="menuitem"].danger {
+  color: var(--err);
 }
 
 /* The Expression pane (ui/Expression.tsx): a row of controls (the tools and values of the selected notes, the curve point and

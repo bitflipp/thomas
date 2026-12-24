@@ -29,7 +29,7 @@ import {
   tieSelection,
 } from './actions.ts';
 
-import { Dropdown } from './Dropdown.tsx';
+import { Dropdown, MenuButton } from './Dropdown.tsx';
 import { Ui } from './icons.tsx';
 import { deleteSelection, evRefs, measureRefs, select, selectSimilar, tupletsAround } from './interact.ts';
 import { DYNAMICS } from './Palette.tsx';
@@ -285,7 +285,6 @@ const clefKey = (c: { sign: string; line: number; octave?: number }) =>
 function StavesSection() {
   const s = score.value;
   const conn = C.connections(s);
-  const [acts, setActs] = useState<string | undefined>();
   const [drag, setDrag] = useState<string | undefined>();
   const [over, setOver] = useState<number | undefined>();
   const [inst, setInst] = useState('piano');
@@ -349,37 +348,22 @@ function StavesSection() {
                 onCommit={(v) => run((x) => C.setStaffAbbr(x, st.id, v))}
               />
               {clefSel(st)}
-              <button
-                type="button"
-                class="mini"
+              <MenuButton
+                face="⋯"
                 title="Staff actions"
-                aria-expanded={acts === st.id}
-                onClick={() => setActs(acts === st.id ? undefined : st.id)}
-              >
-                ⋯
-              </button>
+                items={[
+                  { label: 'Insert above', run: () => run((c) => C.addInstrument(c, inst, i)) },
+                  { label: 'Insert below', run: () => run((c) => C.addInstrument(c, inst, i + 1)) },
+                  { label: 'Duplicate', run: () => run((c) => C.duplicateStaff(c, st.id)) },
+                  {
+                    label: 'Remove staff',
+                    danger: true,
+                    disabled: s.staves.length < 2,
+                    run: () => run((c) => C.removeStaff(c, st.id)),
+                  },
+                ]}
+              />
             </div>
-            {acts === st.id && (
-              <div class="btns staffacts">
-                <button type="button" onClick={() => run((c) => C.addInstrument(c, inst, i))}>
-                  Insert above
-                </button>
-                <button type="button" onClick={() => run((c) => C.addInstrument(c, inst, i + 1))}>
-                  Insert below
-                </button>
-                <button type="button" onClick={() => run((c) => C.duplicateStaff(c, st.id))}>
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  class="danger"
-                  disabled={s.staves.length < 2}
-                  onClick={() => run((c) => C.removeStaff(c, st.id))}
-                >
-                  Remove staff
-                </button>
-              </div>
-            )}
             {i < s.staves.length - 1 && (
               <div class="joinrow">
                 <span>joined by</span>

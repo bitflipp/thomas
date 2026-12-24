@@ -1,6 +1,7 @@
 // The one dropdown control (there are no native selects in the UI). Entries can carry SVG icons and a tooltip, and
 // can be disabled. It behaves like a select: click or ArrowUp/Down to open, arrows to move, Enter or Space to pick,
-// Esc or a click elsewhere to close. The list is `position: fixed`, so scrolling panels do not clip it.
+// Esc or a click elsewhere to close. The list is `position: fixed`, so scrolling panels do not clip it. `MenuButton`
+// is the same control as a popup menu of actions.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
@@ -13,6 +14,8 @@ type DropdownOpt<T> = {
   icon?: preact.ComponentChildren;
   title?: string;
   disabled?: boolean;
+  /** An action that destroys something, shown in the error color. */
+  danger?: boolean;
 };
 
 /** The room kept free between the list and the window edges. */
@@ -26,13 +29,17 @@ export function Dropdown<T>({
   opts,
   onChange,
   title,
+  face,
 }: {
   /** The current value, or `'mixed'` for a selection whose members differ (the button then shows no entry). */
   value: T | 'mixed';
   opts: DropdownOpt<T>[];
   onChange: (v: T) => void;
   title?: string;
+  /** A fixed text for a small button, which makes the control a menu (see `MenuButton`). */
+  face?: string;
 }) {
+  const menu = face !== undefined;
   const cur = opts.findIndex((o) => o.value === value);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -120,23 +127,25 @@ export function Dropdown<T>({
       <button
         ref={btn}
         type="button"
-        class="dd"
+        class={menu ? 'mini' : 'dd'}
         title={title}
-        aria-haspopup="listbox"
+        aria-haspopup={menu ? 'menu' : 'listbox'}
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={key}
       >
-        <span class="dd-val">
-          {o ? o.icon : null}
-          {o ? o.label : ''}
-        </span>
+        {face ?? (
+          <span class="dd-val">
+            {o ? o.icon : null}
+            {o ? o.label : ''}
+          </span>
+        )}
       </button>
       {open && (
         <div
           ref={list}
           class="dd-list"
-          role="listbox"
+          role={menu ? 'menu' : 'listbox'}
           style={{
             left: `${at.x}px`,
             top: at.top === undefined ? undefined : `${at.top}px`,
@@ -147,12 +156,12 @@ export function Dropdown<T>({
         >
           {opts.map((p, k) => (
             <div
-              role="option"
+              role={menu ? 'menuitem' : 'option'}
               tabIndex={-1}
-              aria-selected={k === cur}
+              {...(!menu && { 'aria-selected': k === cur })}
               aria-disabled={p.disabled}
               title={p.title}
-              class={k === active && !p.disabled ? 'on' : ''}
+              class={`${k === active && !p.disabled ? 'on' : ''}${p.danger ? ' danger' : ''}`}
               onPointerEnter={() => !p.disabled && setActive(k)}
               onClick={() => pick(k)}
             >
@@ -163,5 +172,26 @@ export function Dropdown<T>({
         </div>
       )}
     </>
+  );
+}
+
+/** A small button showing `face` that opens a popup menu of actions; picking an entry runs its `run`. */
+export function MenuButton({
+  face,
+  title,
+  items,
+}: {
+  face: string;
+  title: string;
+  items: { label: string; run: () => void; disabled?: boolean; danger?: boolean }[];
+}) {
+  return (
+    <Dropdown
+      face={face}
+      title={title}
+      value="mixed"
+      opts={items.map((it, k) => ({ value: k, label: it.label, disabled: it.disabled, danger: it.danger }))}
+      onChange={(k) => items[k].run()}
+    />
   );
 }
