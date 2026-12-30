@@ -110,8 +110,8 @@ const TITLES: Record<Tool, string> = {
   set: 'Set velocity',
   curve: 'Velocity ramp',
   delta: 'Change velocity',
-  shift: 'Shift attack (ms)',
-  gate: 'Gate (factor of the notated length)',
+  shift: 'Shift attack',
+  gate: 'Gate',
   roll: 'Roll chords',
 };
 
@@ -174,7 +174,7 @@ const ROLL_ANCHORS: ['first' | 'last', string][] = [
   ['last', 'Last on the beat'],
 ];
 
-/** The window of the open tool: it opens at the pointer and closes on a pick, Escape or a click elsewhere. */
+/** The window of the open tool: it opens centered on the pointer and closes on a pick, Escape or a click elsewhere. */
 function ToolWindow({ tool, point, onClose }: { tool: Tool; point: { x: number; y: number }; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [first, setFirst] = useState<number | undefined>();
@@ -182,9 +182,9 @@ function ToolWindow({ tool, point, onClose }: { tool: Tool; point: { x: number; 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    // The pointer lands inside the window, near its top left corner, so that a pick is a short move.
-    const left = Math.max(8, Math.min(point.x - 16, innerWidth - el.offsetWidth - 8));
-    const top = Math.max(8, Math.min(point.y - 16, innerHeight - el.offsetHeight - 8));
+    // The window is centered on the pointer, as far as it stays inside the viewport.
+    const left = Math.max(8, Math.min(point.x - el.offsetWidth / 2, innerWidth - el.offsetWidth - 8));
+    const top = Math.max(8, Math.min(point.y - el.offsetHeight / 2, innerHeight - el.offsetHeight - 8));
     setAt({ left, top });
   }, [point]);
   useEffect(() => {
@@ -212,10 +212,7 @@ function ToolWindow({ tool, point, onClose }: { tool: Tool; point: { x: number; 
       style={{ left: `${at.left}px`, top: `${at.top}px` }}
     >
       <div class="vhead">
-        <span id="vtool-title">
-          {TITLES[tool]}
-          {tool === 'curve' && (first === undefined ? ': pick the start' : ': pick the end')}
-        </span>
+        <span id="vtool-title">{TITLES[tool]}</span>
         <kbd>{TOOLS.indexOf(tool) + 1}</kbd>
       </div>
       {tool === 'set' && (
