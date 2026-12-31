@@ -96,7 +96,7 @@ export function Glyph({ cp, k = NOTE_SP, y }: { cp: number; k?: number; y?: numb
   );
 }
 
-/** A quarter note with one or two augmentation dots on the notehead line, as the dot button shows them. */
+/** A quarter note with one or two augmentation dots on the notehead line, as the dot buttons show them. */
 export function Dots({ n }: { n: number }) {
   const run: Run = [
     [CPS.quarter, 0],

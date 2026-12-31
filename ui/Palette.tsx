@@ -72,6 +72,12 @@ const TEMPO_UNITS: [BaseDur, number][] = [
   [16, CPS.sixteenth],
 ];
 
+/** The augmentation dot buttons; a click on the active one removes the dots. */
+const DOTS: [number, string][] = [
+  [1, 'Dotted'],
+  [2, 'Double dotted'],
+];
+
 const RATIOS: [number, number][] = [
   [3, 2],
   [2, 1],
@@ -298,13 +304,17 @@ export function Palette() {
       <h4>{editsSelection() ? 'Duration of selection' : 'Duration of next note'}</h4>
       <div class="grid">
         <DurationButtons value={shownDuration().base} onPick={chooseDuration} />
-        <Btn
-          on={shownDuration().dots > 0}
-          title="Dot (Q or .)"
-          onClick={() => chooseDots((shownDuration().dots + 1) % 3)}
-        >
-          <Dots n={Math.max(1, shownDuration().dots)} />
-        </Btn>
+      </div>
+      <div class="grid">
+        {DOTS.map(([n, title]) => (
+          <Btn
+            on={shownDuration().dots === n}
+            title={`${title} (Q or . cycles)`}
+            onClick={() => chooseDots(shownDuration().dots === n ? 0 : n)}
+          >
+            <Dots n={n} />
+          </Btn>
+        ))}
       </div>
       <h4>Accidental</h4>
       <div class="grid">

@@ -249,6 +249,9 @@ button.mini {
   grid-template-columns: repeat(4, var(--h-lg)); /* Fixed columns give the group a max-content width of its own. */
   gap: var(--sp-1);
 }
+.palette .grid + .grid {
+  margin-top: var(--sp-1);
+}
 .palette .grid button {
   width: var(--h-lg);
   height: var(--h-lg);
