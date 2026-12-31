@@ -21,7 +21,16 @@ import { Palette } from './Palette.tsx';
 import { PortMenu } from './PortMenu.tsx';
 import { Properties } from './Properties.tsx';
 import { pdfDocument } from './pdf.ts';
-import { chooseOutput, listOutputs, midiOut, midiPorts, oneChannel, playing, toggle } from './player.ts';
+import {
+  auditionSelection,
+  chooseOutput,
+  listOutputs,
+  midiOut,
+  midiPorts,
+  oneChannel,
+  playing,
+  toggle,
+} from './player.ts';
 import { ScorePane } from './ScorePane.tsx';
 import { Shortcuts, showHelp } from './Shortcuts.tsx';
 import type { Mode } from './state.ts';
@@ -218,19 +227,31 @@ function Toolbar() {
         onOpen={listOutputs}
         empty="None found. Start a synthesizer (e.g. FluidSynth)."
         options={
-          <label
-            class="option"
-            title="Most digital pianos play only channel 1; off, each staff gets its own channel (for a synthesizer with a different sound per staff)"
-          >
-            <input
-              type="checkbox"
-              checked={oneChannel.value}
-              onChange={(e) => {
-                oneChannel.value = e.currentTarget.checked;
-              }}
-            />{' '}
-            All staves on channel 1
-          </label>
+          <>
+            <label
+              class="option"
+              title="Most digital pianos play only channel 1; off, each staff gets its own channel (for a synthesizer with a different sound per staff)"
+            >
+              <input
+                type="checkbox"
+                checked={oneChannel.value}
+                onChange={(e) => {
+                  oneChannel.value = e.currentTarget.checked;
+                }}
+              />{' '}
+              All staves on channel 1
+            </label>
+            <label title="Selecting notes that sound at the same time plays them">
+              <input
+                type="checkbox"
+                checked={auditionSelection.value}
+                onChange={(e) => {
+                  auditionSelection.value = e.currentTarget.checked;
+                }}
+              />{' '}
+              Sound selected notes
+            </label>
+          </>
         }
       >
         <button
@@ -240,15 +261,7 @@ function Toolbar() {
           title="Play / stop (Space). Starts from the playhead, where it stopped; Alt+click moves the playhead, Home rewinds. Right click or ▾ chooses the MIDI output"
           onClick={toggle}
         >
-          {playing.value ? (
-            <>
-              <Ui.stop /> Stop
-            </>
-          ) : (
-            <>
-              <Ui.play /> Play
-            </>
-          )}
+          {playing.value ? <Ui.stop /> : <Ui.play />} MIDI out
         </button>
       </PortMenu>
       {/* Note entry from a MIDI keyboard is for the score; the Expression mode leaves it out. */}

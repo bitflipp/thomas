@@ -3,16 +3,17 @@
 // The score is turned into a timed message list once (src/playback/sequence.ts). A timer then
 // sends every message due within the next LOOKAHEAD seconds with an exact `timestamp`, so that
 // timing comes from the MIDI stack rather than from setInterval jitter. There is no built-in synth:
-// sound comes from whichever Web MIDI output the user picked (the menu of the Play button, PortMenu.tsx), which also
+// sound comes from whichever Web MIDI output the user picked (the menu of the MIDI out button, PortMenu.tsx), which also
 // chooses whether every staff goes to channel 1 (`oneChannel`), as most digital pianos play only that channel.
 
 import { computed, effect, signal } from '@preact/signals';
 
+import { selectedPitches } from '../src/editor/audition.ts';
 import { xOfTick } from '../src/editor/hit.ts';
 import type { Score } from '../src/model.ts';
 import { buildSequence, measureStarts } from '../src/playback/sequence.ts';
 import { must } from '../src/util.ts';
-import { docId, engraved, say, score } from './state.ts';
+import { docId, engraved, say, score, selection } from './state.ts';
 
 export const playing = signal(false);
 
@@ -24,6 +25,9 @@ export const midiOut = signal<string | null>(null);
 
 /** Every staff on MIDI channel 1 instead of one channel per staff (on by default: a digital piano plays only channel 1). */
 export const oneChannel = signal(true);
+
+/** Whether selected notes that sound together are sounded on the output, for proof-reading by ear. */
+export const auditionSelection = signal(false);
 
 const LOOKAHEAD = 0.12;
 const LEAD_IN = 0.06;
@@ -76,6 +80,7 @@ let sounding = false;
 try {
   midiOut.value = localStorage.getItem('thomas.midiOut');
   oneChannel.value = localStorage.getItem('thomas.oneChannel') !== 'no';
+  auditionSelection.value = localStorage.getItem('thomas.audition') === 'yes';
 } catch {
   // Storage is unavailable.
 }
@@ -83,6 +88,14 @@ try {
 oneChannel.subscribe((one) => {
   try {
     localStorage.setItem('thomas.oneChannel', one ? 'yes' : 'no');
+  } catch {
+    // The choice is then not remembered.
+  }
+});
+
+auditionSelection.subscribe((on) => {
+  try {
+    localStorage.setItem('thomas.audition', on ? 'yes' : 'no');
   } catch {
     // The choice is then not remembered.
   }
@@ -142,13 +155,52 @@ async function connect(): Promise<MIDIOutput | null> {
 const outPort = (): MIDIOutput | undefined =>
   access && midiOut.peek() ? access.outputs.get(must(midiOut.peek())) : undefined;
 
-/** Sounds MIDI key `midi` for a moment on the selected output (feedback while entering notes); silent when no output was opened yet. */
-export function preview(midi: number): void {
+/** The pending note-off of every key that `preview` is sounding. */
+const previews = new Map<number, ReturnType<typeof setTimeout>>();
+
+/**
+ * Sounds MIDI key `midi` for `ms` on the selected output (feedback while entering or selecting notes); silent when no
+ * output was opened yet. A key that is still sounding is struck again and held for the new time.
+ */
+export function preview(midi: number, ms = 300): void {
   const out = outPort();
   if (!out || playing.peek()) return;
+  const off = () => {
+    previews.delete(midi);
+    out.send([0x80, midi, 0]);
+  };
+  const old = previews.get(midi);
+  if (old !== undefined) {
+    clearTimeout(old);
+    off();
+  }
   out.send([0x90, midi, 80]);
-  setTimeout(() => out.send([0x80, midi, 0]), 300);
+  previews.set(midi, setTimeout(off, ms));
 }
+
+/** How long a selected note sounds, in milliseconds. */
+const AUDITION_MS = 600;
+
+/** Sounds `midis` together, opening MIDI first if this is its first use. */
+async function audition(midis: number[]): Promise<void> {
+  if (!(await connect())) return;
+  for (const m of midis) preview(m, AUDITION_MS);
+}
+
+/** What was sounded last: the refs and their pitches, so that only a change of either sounds again. */
+let heard = '';
+
+/** Sounds the selection when it, or the pitch of a selected note, changes. */
+effect(() => {
+  const on = auditionSelection.value;
+  const sel = selection.value;
+  const sc = score.value;
+  const midis = on ? selectedPitches(sc, sel) : [];
+  const key = midis.length ? JSON.stringify([sel, midis]) : '';
+  if (key === heard) return;
+  heard = key;
+  if (key && !playing.peek()) void audition(midis);
+});
 
 /** The score time in seconds that is being heard now. */
 const nowSec = (): number => sec0 + (performance.now() - wall0) / 1000;
