@@ -42,7 +42,8 @@ function stepAtPos(pos: number, clef: Clef): number {
 
 /**
  * The alteration a plain (unmarked) note on this step has here: the key signature, then accidentals earlier in the
- * measure. With `before` only notes that start before `tick` count, not those at `tick` itself.
+ * measure. With `before` only notes that start before `tick` count, not those at `tick` itself. A note tied over
+ * the barline without an accidental of its own puts nothing in force (as the engraver reads it).
  */
 function alterIn(
   score: Score,
@@ -57,13 +58,27 @@ function alterIn(
   const sm = score.measures[mi].staves[staff];
   if (!sm) return alter;
   const seen: { start: number; voice: number; alter: number }[] = [];
-  for (const v of sm.voices)
+  for (const v of sm.voices) {
+    const prev = score.measures[mi - 1]?.staves[staff]?.voices.find((x) => x.id === v.id);
+    const last = prev && flattenVoice(prev).at(-1)?.ev;
+    /** The alterations of the pitches that a tie over the barline still holds. */
+    const held = new Set(
+      last?.kind === 'note'
+        ? last.pitches
+            .filter((np) => np.tie && np.pitch.step === step && np.pitch.octave === octave)
+            .map((np) => np.pitch.alter)
+        : [],
+    );
     for (const te of flattenVoice(v)) {
       if (te.start > tick || (before && te.start === tick) || te.ev.kind !== 'note') continue;
-      for (const np of te.ev.pitches)
-        if (np.pitch.step === step && np.pitch.octave === octave)
-          seen.push({ start: te.start, voice: v.id, alter: np.pitch.alter });
+      for (const np of te.ev.pitches) {
+        if (np.pitch.step !== step || np.pitch.octave !== octave) continue;
+        const tied = held.delete(np.pitch.alter);
+        if (tied && np.tie) held.add(np.pitch.alter);
+        if (!tied || np.acc) seen.push({ start: te.start, voice: v.id, alter: np.pitch.alter });
+      }
     }
+  }
   seen.sort((a, b) => a.start - b.start || a.voice - b.voice);
   if (seen.length) alter = seen[seen.length - 1].alter;
   return alter;

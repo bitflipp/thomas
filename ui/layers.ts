@@ -1,5 +1,5 @@
 // Layers: analyses that look at the score and point at places in it (consecutive fifths, octaves and unisons; clef
-// changes that repeat the clef in force; rests that hide the meter).
+// changes that repeat the clef in force; rests that hide the meter; accidentals that change nothing).
 //
 // One layer or none is chosen in the toolbar's Layers menu (`activeLayer`; the layers are independent analyses, and
 // one at a time lets them share colors). The chosen layer contributes `Finding`s: places in the score with
@@ -14,6 +14,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { computed, signal } from '@preact/signals';
 
+import { findSuperfluousAccidentals } from '../src/analysis/accidentals.ts';
 import { findRedundantClefs } from '../src/analysis/clefs.ts';
 import { findParallels } from '../src/analysis/parallels.ts';
 import { findUnclearRests } from '../src/analysis/rests.ts';
@@ -34,6 +35,8 @@ export interface Finding {
   shapes: Ref[][];
   /** An error is drawn in red, a warning in orange (for the parallels: a certain violation, and one that only some readings of the voice-leading give). */
   severity: 'error' | 'warn';
+  /** Only the accidentals of the heads in `refs` are painted, not the notes; the indices say which heads. */
+  accidentals?: number[];
 }
 
 /** A layer: a title, and the findings it contributes while it is the chosen one. */
@@ -96,6 +99,29 @@ const restFindings = computed<Finding[]>(() => {
   }));
 });
 
+const accidentalsOn = computed(() => activeLayer.value === 'accidentals');
+
+/** The accidentals that change nothing, as warnings on them; one finding per head, and one per grace chord. */
+const accidentalFindings = computed<Finding[]>(() => {
+  if (!accidentalsOn.value) return [];
+  const out = new Map<string, Finding>();
+  for (const a of findSuperfluousAccidentals(score.value)) {
+    const ref: Ref = a.gi === undefined ? { t: 'ev', ...a.ev, pi: a.pi } : { t: 'grace', ...a.ev, gi: a.gi };
+    const old = out.get(refKey(ref));
+    if (old) old.accidentals?.push(a.pi);
+    else
+      out.set(refKey(ref), {
+        mi: a.mi,
+        tick: a.tick,
+        refs: [ref],
+        shapes: [],
+        severity: 'warn',
+        accidentals: [a.pi],
+      });
+  }
+  return [...out.values()];
+});
+
 /** Whether the Layers menu is open. */
 export const layersOpen = signal(false);
 
@@ -122,6 +148,13 @@ export const layers: Layer[] = [
     on: restsOn,
     findings: restFindings,
   },
+  {
+    id: 'accidentals',
+    label: 'Accidentals',
+    title: 'Courtesy accidentals, which change nothing',
+    on: accidentalsOn,
+    findings: accidentalFindings,
+  },
 ];
 
 /** The findings of all layers that are on, in score order. */
@@ -140,6 +173,10 @@ type Paint = keyof typeof LAYER_COLORS;
 
 const RANK: Record<Paint, number> = { error: 2, warn: 1 };
 
+/** The key under which `layerNotes` paints the accidental of head `pi` of a note or grace note. */
+export const accidentalKey = (r: Ref, pi: number): string =>
+  `${refKey(r.t === 'ev' ? { ...r, pi: undefined } : r)}/${pi}`;
+
 /** The notes the layers paint, as `refKey`s with their color: the heads, and the events (rests, and notes whose heads are all painted alike) (which are drawn whole, stem and flags too). */
 export const layerNotes = computed(() => {
   const paint = new Map<string, Paint>();
@@ -147,13 +184,18 @@ export const layerNotes = computed(() => {
     const old = paint.get(k);
     if (!old || RANK[p] > RANK[old]) paint.set(k, p);
   };
-  for (const f of findings.value) for (const r of f.refs) put(refKey(r), f.severity);
+  const accidentals = new Map<string, string>();
+  const painted = findings.value.filter((f) => !f.accidentals);
+  for (const f of findings.value)
+    for (const pi of f.accidentals ?? [])
+      for (const r of f.refs) accidentals.set(accidentalKey(r, pi), LAYER_COLORS[f.severity]);
+  for (const f of painted) for (const r of f.refs) put(refKey(r), f.severity);
   const sc = score.value;
   const heads = new Map<string, string>();
   const wholeEvents = new Map<string, string>();
   for (const [k, p] of paint) heads.set(k, LAYER_COLORS[p]);
   const seen = new Set<string>();
-  for (const f of findings.value.flatMap((x) => x.refs)) {
+  for (const f of painted.flatMap((x) => x.refs)) {
     if (f.t !== 'ev') continue;
     const evKey = refKey({ ...f, pi: undefined });
     if (seen.has(evKey)) continue;
@@ -166,7 +208,7 @@ export const layerNotes = computed(() => {
     const top = ps.reduce((a, b) => (RANK[b as Paint] > RANK[a as Paint] ? b : a)) as Paint;
     if (top === 'error' || ps.every((p) => p === top)) wholeEvents.set(evKey, LAYER_COLORS[top]);
   }
-  return { heads, wholeEvents };
+  return { heads, wholeEvents, accidentals };
 });
 
 // The outlines of the findings on the pages, and which one the pointer is over. The score pane draws the outlines and

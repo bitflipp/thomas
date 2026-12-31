@@ -5,9 +5,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { findSuperfluousAccidentals } from './analysis/accidentals.ts';
 import { findRedundantClefs } from './analysis/clefs.ts';
 import { findParallels, voicesOf } from './analysis/parallels.ts';
 import { findUnclearRests } from './analysis/rests.ts';
+import { spelledName } from './editor/context.ts';
 import { describe, findCollisions } from './engrave/collide.ts';
 import { engrave } from './engrave/system.ts';
 import type { Score } from './model.ts';
@@ -46,10 +48,11 @@ const USAGE = `usage:
                                                   than 80% matched nothing is written unless --force
   thomas render  <in.txt|in.musicxml> <out-base> [--pdf] [--no-breaks] [--numbers|--no-numbers] [--space <mm>]
                                                   write <out-base>-<page>.svg (and <out-base>.pdf)
-  thomas check   <in.txt|in.musicxml> [--parallels] [--clefs] [--rests] [--collisions [--mark <out-base>]]
+  thomas check   <in.txt|in.musicxml> [--parallels] [--clefs] [--rests] [--accidentals] [--collisions [--mark <out-base>]]
                                                   --parallels lists consecutive fifths, octaves and unisons (src/analysis/parallels.ts)
                                                   --clefs lists clef changes that repeat the clef in force (src/analysis/clefs.ts)
                                                   --rests lists rests that hide the meter (src/analysis/rests.ts)
+                                                  --accidentals lists accidentals that change nothing (src/analysis/accidentals.ts)
                                                   validate; with --collisions also engrave and list overlapping
                                                   elements (see src/engrave/collide.ts); --mark writes <out-base>-<page>.svg
                                                   with every collision boxed in red
@@ -146,6 +149,14 @@ try {
       const rs = findUnclearRests(s);
       for (const r of rs) console.log(`m. ${r.mi + 1} beat ${beatOf(r.tick)}: ${r.ev.staff}.${r.ev.voice} rest`);
       console.log(`${rs.length} rest${rs.length === 1 ? '' : 's'} hiding the meter`);
+    }
+    if (args.includes('--accidentals')) {
+      const as = findSuperfluousAccidentals(s);
+      for (const a of as)
+        console.log(
+          `m. ${a.mi + 1} beat ${beatOf(a.tick)}: ${a.ev.staff}.${a.ev.voice} ${spelledName(a.pitch)}${a.gi === undefined ? '' : ' (grace)'}`,
+        );
+      console.log(`${as.length} superfluous accidental${as.length === 1 ? '' : 's'}`);
     }
     if (args.includes('--collisions')) {
       const res = engrave(s, { respectBreaks: true, measureNumbers: s.page.measureNumbers ?? 'system' });

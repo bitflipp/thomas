@@ -37,7 +37,7 @@ import {
   zoomBy,
 } from './interact.ts';
 
-import { hoverShape, LAYER_COLORS, layerNotes, shapeById, shapeParts, wheelFinding } from './layers.ts';
+import { accidentalKey, hoverShape, LAYER_COLORS, layerNotes, shapeById, shapeParts, wheelFinding } from './layers.ts';
 import { playhead, playing } from './player.ts';
 
 import {
@@ -237,7 +237,12 @@ function PageView({
         const c = warn.heads.get(refKey(r));
         if (c) return c;
       }
-      const real = warn.heads.size && pv ? realRef(r) : r; // The findings name notes of the score, not of the would-be score.
+      const marked = warn.heads.size || warn.accidentals.size;
+      const real = marked && pv ? realRef(r) : r; // The findings name notes of the score, not of the would-be score.
+      if (q.k === 'acc' && q.n !== undefined && real) {
+        const c = warn.accidentals.get(accidentalKey(real, q.n));
+        if (c) return c;
+      }
       if (warn.heads.size && real?.t === 'ev' && q.k !== 'beam' && !q.ghost) {
         const k = refKey(real);
         const whole = warn.wholeEvents.get(k);

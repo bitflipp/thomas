@@ -53,7 +53,7 @@ npm install
 node src/cli.ts render test/fixtures/study.txt out/study --pdf     # out/study-N.svg and out/study.pdf
 node src/cli.ts import piece.musicxml out/piece.txt                # MusicXML to the text format
 node src/cli.ts check piece.txt                                    # validate measure lengths
-node src/cli.ts check piece.txt --parallels --clefs --rests        # list consecutive fifths/octaves, redundant clefs, unclear rests
+node src/cli.ts check piece.txt --parallels --clefs --rests --accidentals  # list consecutive fifths/octaves, redundant clefs, unclear rests, courtesy accidentals
 node src/cli.ts check piece.txt --collisions --mark out/mk         # list overlaps; out/mk-N.svg boxes them in red
 ```
 

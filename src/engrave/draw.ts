@@ -841,7 +841,7 @@ function drawGraceHeads(d: GraceDrawing, i: number): GraceGeom {
   const yTop = Math.min(...ys);
   const yBot = Math.max(...ys);
   const x = e.x + gl.dx;
-  for (const h of gl.heads) {
+  for (const [hi, h] of gl.heads.entries()) {
     const n0 = prims.length;
     prims.push({ t: 'glyph', name: headGlyph(gl.g.base), x, y: posToY(h.pos), sx: HEAD_SCALE * GS, sy: GS });
     tagGrace(d, n0, 'head', i);
@@ -850,6 +850,7 @@ function drawGraceHeads(d: GraceDrawing, i: number): GraceGeom {
     const ax = e.x + must(h.accX);
     prims.push({ t: 'glyph', name: h.acc.glyph, x: ax, y: posToY(h.pos), sx: GS, sy: GS });
     tagGrace(d, n1, 'acc', i);
+    prims[n1].n = hi; // The head's index, by which a layer paints this accidental alone.
     const box = sm.bbox(h.acc.glyph);
     pushBox(
       ctx,

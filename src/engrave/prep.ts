@@ -55,7 +55,8 @@ export interface HeadL {
   pitch: Pitch; // This is the sounding pitch.
   tie: boolean;
   tieSide?: 'above' | 'below'; // The side the tie is forced to, if any.
-  acc?: { glyph: string; cautionary: boolean };
+  /** The accidental to draw; `superfluous` when the pitch would read the same without it. */
+  acc?: { glyph: string; cautionary: boolean; superfluous: boolean };
   displaced: boolean; // The head is moved to the other side of the stem.
   dx: number; // This is the x offset relative to the event's notehead x (set during layout).
   accX?: number; // This is the x offset of the accidental glyph's left edge.
@@ -327,14 +328,19 @@ function assignAccidentals(env: PrepEnv, voicesOf: VoiceL[][], key: number): voi
   for (let si = 0; si < env.score.staves.length; si++) {
     /** Alteration in force per "step+octave" so far in this measure. */
     const state = new Map<string, number>();
-    const shown = (np: NoteEvent['pitches'][number], head: HeadL, tiedIn: boolean | undefined, atStart: boolean) => {
+    /** The `tieKey`s of ties from the previous measure that go on within this one. */
+    const held = new Set<string>();
+    const shown = (np: NoteEvent['pitches'][number], head: HeadL, tied: boolean) => {
       const k = `${np.pitch.step}${np.pitch.octave}`;
       const inForce = state.get(k) ?? keyAlter(key, np.pitch.step);
       const cautionary = np.acc === 'cautionary';
       let show = np.pitch.alter !== inForce || np.acc === 'force' || cautionary;
-      if (tiedIn && atStart && np.acc === undefined) show = false;
-      if (show) head.acc = { glyph: ACC_GLYPH[np.pitch.alter], cautionary };
-      state.set(k, np.pitch.alter);
+      if (tied && np.acc === undefined) show = false;
+      if (show)
+        head.acc = { glyph: ACC_GLYPH[np.pitch.alter], cautionary, superfluous: tied || np.pitch.alter === inForce };
+      // A note tied over the barline with no accidental of its own puts nothing in force: the next note of the
+      // pitch needs its accidental again.
+      if (!tied || show) state.set(k, np.pitch.alter);
     };
     const onStaff = voicesOf
       .flatMap((vs) => vs.flatMap((v) => v.evs))
@@ -343,10 +349,14 @@ function assignAccidentals(env: PrepEnv, voicesOf: VoiceL[][], key: number): voi
     for (const e of onStaff) {
       if (e.ev.kind !== 'note') continue;
       // Grace notes come first.
-      for (const gl of e.graces ?? [])
-        for (const [i, np] of gl.g.pitches.entries()) shown(np, gl.heads[i], false, e.start === 0);
-      for (const [i, np] of e.ev.pitches.entries())
-        shown(np, e.heads[i], env.tiedFromPrev[si].get(tieKey(e.voice, np.pitch)), e.start === 0);
+      for (const gl of e.graces ?? []) for (const [i, np] of gl.g.pitches.entries()) shown(np, gl.heads[i], false);
+      for (const [i, np] of e.ev.pitches.entries()) {
+        const k = tieKey(e.voice, np.pitch);
+        const goesOn = held.delete(k);
+        const tied = goesOn || (e.start === 0 && env.tiedFromPrev[si].has(k));
+        shown(np, e.heads[i], tied);
+        if (tied && np.tie) held.add(k);
+      }
     }
   }
 }
