@@ -1,11 +1,11 @@
 // The overview strip under the score: the whole piece as one thin bar per measure (width by length, height by
-// the number of notes), with the visible part of the score as a frame. A click or drag on it scrolls the score
-// there. It marks tempo marks, key and time changes, repeats, parallels, the selection and the playhead, shows
+// the number of notes), with the visible part of the score (in the Expression mode: of the roll) as a frame. A
+// click or drag on it scrolls there. It marks tempo marks, key and time changes, repeats, parallels, the selection and the playhead, shows
 // the number of systems and pages and the time of the last engraving at its right, and holds the "go to measure"
 // box (Ctrl+G).
 //
 // Everything is computed from the score and from the engraver's layout (`Layout.systems`), so the strip needs no
-// drawing of its own and stays cheap on a long piece. It only scrolls the score pane; it changes nothing else.
+// drawing of its own and stays cheap on a long piece. It only scrolls the views; it changes nothing else.
 
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -15,6 +15,7 @@ import { flattenVoice, marksOf, measureLabel } from '../src/model.ts';
 import { measureStarts } from '../src/playback/sequence.ts';
 import { pageToSvg } from '../src/render.ts';
 import { must } from '../src/util.ts';
+import { rollTicks } from './expression.ts';
 import { pageEls, revealMeasure, select } from './interact.ts';
 import { findings } from './layers.ts';
 import { playMeasure } from './player.ts';
@@ -311,6 +312,13 @@ export function Overview() {
   const warn = new Set(findings.value.map((f) => f.mi));
   const playing = playMeasure.value;
   const pct = (t: number) => `${(t / total) * 100}%`;
+  // The ticks in view: in the Expression mode those of the roll, else those of the visible systems.
+  let frame: { from: number; to: number } | null = null;
+  if (mode.value === 'expression') frame = rollTicks.value;
+  else if (view && bars[view.a] && bars[view.b])
+    frame = { from: bars[view.a].start, to: bars[view.b].start + bars[view.b].len };
+  // The roll has some room before the start and after the end, which the strip does not.
+  if (frame) frame = { from: Math.max(0, frame.from), to: Math.min(total, frame.to) };
 
   /** The measure under the pointer, or -1 for an empty piece. */
   const measureAt = (e: PointerEvent): number => {
@@ -355,15 +363,7 @@ export function Overview() {
         {lands.map((l) => (
           <div class={`mark ${l.kind}`} style={{ left: pct(bars[l.mi].start) }} />
         ))}
-        {view && bars[view.a] && bars[view.b] && (
-          <div
-            class="view"
-            style={{
-              left: pct(bars[view.a].start),
-              width: pct(bars[view.b].start + bars[view.b].len - bars[view.a].start),
-            }}
-          />
-        )}
+        {frame && <div class="view" style={{ left: pct(frame.from), width: pct(frame.to - frame.from) }} />}
         {playing !== null && bars[playing] && <div class="play" style={{ left: pct(bars[playing].start) }} />}
       </div>
       {/* The figures of the engraving, beside the strip that shows its systems and pages. */}

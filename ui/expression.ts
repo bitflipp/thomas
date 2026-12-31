@@ -373,7 +373,7 @@ const PPQ_MAX = 400;
 
 /** The left edge of the view (a tick) held within the piece: a quarter note of room before the start and after the end. */
 const clampLeft = (left: number, ppq: number): number => {
-  const shown = (Math.max(0, canvasW - GUTTER) * PPQ) / ppq;
+  const shown = (Math.max(0, canvasW.peek() - GUTTER) * PPQ) / ppq;
   return Math.max(-PPQ, Math.min(total.peek() + PPQ - shown, left));
 };
 
@@ -391,22 +391,28 @@ export function zoomAt(factor: number, x: number): void {
   exprView.value = { ...v, ppq, left: clampLeft(tick - ((x - GUTTER) * PPQ) / ppq, ppq) };
 }
 
-/** The width of the canvas in pixels, kept by the pane for the zoom of the main toolbar and the keys. */
-let canvasW = 0;
+/** The width of the canvas in pixels, kept by the pane for the zoom, the keys and the overview strip. */
+const canvasW = signal(0);
+
+/** The ticks the roll shows from its left edge to its right one (the overview strip's frame). */
+export const rollTicks = computed(() => {
+  const v = exprView.value;
+  return { from: v.left, to: v.left + (Math.max(0, canvasW.value - GUTTER) * PPQ) / v.ppq };
+});
 
 /** Records the width of the canvas (the pane calls it whenever its size changes). */
 export function setCanvasWidth(w: number): void {
-  canvasW = w;
+  canvasW.value = w;
 }
 
 /** Zooms by `factor` around the middle of the canvas (the main toolbar and Ctrl +/- in the Expression view). */
 export function zoomRoll(factor: number): void {
-  zoomAt(factor, canvasW / 2);
+  zoomAt(factor, canvasW.peek() / 2);
 }
 
 /** Zooms so that the whole piece fits the width of the canvas. */
 export function fitRoll(): void {
-  const ppq = Math.max(PPQ_MIN, Math.min(PPQ_MAX, ((canvasW - GUTTER - 8) * PPQ) / Math.max(PPQ, total.peek())));
+  const ppq = Math.max(PPQ_MIN, Math.min(PPQ_MAX, ((canvasW.peek() - GUTTER - 8) * PPQ) / Math.max(PPQ, total.peek())));
   exprView.value = { ...exprView.peek(), ppq, left: 0 };
 }
 
