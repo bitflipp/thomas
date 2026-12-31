@@ -69,6 +69,7 @@ function alterIn(
             .map((np) => np.pitch.alter)
         : [],
     );
+    // Each tied pitch of `held` is used up by the next head of the pitch, which holds it again if it is tied on.
     for (const te of flattenVoice(v)) {
       if (te.start > tick || (before && te.start === tick) || te.ev.kind !== 'note') continue;
       for (const np of te.ev.pitches) {

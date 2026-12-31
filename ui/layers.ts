@@ -177,7 +177,11 @@ const RANK: Record<Paint, number> = { error: 2, warn: 1 };
 export const accidentalKey = (r: Ref, pi: number): string =>
   `${refKey(r.t === 'ev' ? { ...r, pi: undefined } : r)}/${pi}`;
 
-/** The notes the layers paint, as `refKey`s with their color: the heads, and the events (rests, and notes whose heads are all painted alike) (which are drawn whole, stem and flags too). */
+/**
+ * What the layers paint, with the color of each: `heads` by `refKey`, `wholeEvents` (rests, and notes whose heads are
+ * all painted, in one color or with red among them; stem and flags are then painted too) by the event's `refKey`, and
+ * `accidentals` by `accidentalKey`. A finding about accidentals paints nothing but those.
+ */
 export const layerNotes = computed(() => {
   const paint = new Map<string, Paint>();
   const put = (k: string, p: Paint) => {

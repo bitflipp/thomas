@@ -49,13 +49,13 @@ const USAGE = `usage:
   thomas render  <in.txt|in.musicxml> <out-base> [--pdf] [--no-breaks] [--numbers|--no-numbers] [--space <mm>]
                                                   write <out-base>-<page>.svg (and <out-base>.pdf)
   thomas check   <in.txt|in.musicxml> [--parallels] [--clefs] [--rests] [--accidentals] [--collisions [--mark <out-base>]]
+                                                  validate; with --collisions also engrave and list overlapping
+                                                  elements (see src/engrave/collide.ts); --mark writes <out-base>-<page>.svg
+                                                  with every collision boxed in red
                                                   --parallels lists consecutive fifths, octaves and unisons (src/analysis/parallels.ts)
                                                   --clefs lists clef changes that repeat the clef in force (src/analysis/clefs.ts)
                                                   --rests lists rests that hide the meter (src/analysis/rests.ts)
                                                   --accidentals lists accidentals that change nothing (src/analysis/accidentals.ts)
-                                                  validate; with --collisions also engrave and list overlapping
-                                                  elements (see src/engrave/collide.ts); --mark writes <out-base>-<page>.svg
-                                                  with every collision boxed in red
   --space <mm> (render, check) overrides the staff space, the global engraving scale (default: the file's page line)`;
 
 const [cmd, ...rawArgs] = process.argv.slice(2);
@@ -84,6 +84,40 @@ const withSpace = (s: Score): Score => {
   if (spaceOverride) s.page.staffSpace = spaceOverride;
   return s;
 };
+
+/** Where a finding is, as `check` prints it. */
+const at = (f: { mi: number; tick: number }): string => `m. ${f.mi + 1} beat ${beatOf(f.tick)}`;
+
+/** Prints what the analyses asked for on the command line (--parallels, --clefs, --rests, --accidentals) find. */
+function listAnalyses(s: Score): void {
+  if (args.includes('--parallels')) {
+    const gs = findParallels(s);
+    for (const g of gs) {
+      const voices = voicesOf(g);
+      const maybe = g.level === 'possible' ? ' (possible)' : '';
+      console.log(`${g.number}. ${at(g)}: ${g.kinds.join(' + ')} (${voices})${maybe}`);
+    }
+    console.log(`${gs.length} group${gs.length === 1 ? '' : 's'} of consecutive fifths, octaves or unisons`);
+  }
+  if (args.includes('--clefs')) {
+    const cs = findRedundantClefs(s);
+    for (const c of cs) console.log(`${at(c)}: ${s.staves[c.staff].id} repeats the ${c.clef.sign}${c.clef.line} clef`);
+    console.log(`${cs.length} redundant clef change${cs.length === 1 ? '' : 's'}`);
+  }
+  if (args.includes('--rests')) {
+    const rs = findUnclearRests(s);
+    for (const r of rs) console.log(`${at(r)}: ${r.ev.staff}.${r.ev.voice} rest`);
+    console.log(`${rs.length} rest${rs.length === 1 ? '' : 's'} hiding the meter`);
+  }
+  if (args.includes('--accidentals')) {
+    const as = findSuperfluousAccidentals(s);
+    for (const a of as)
+      console.log(
+        `${at(a)}: ${a.ev.staff}.${a.ev.voice} ${spelledName(a.pitch)}${a.gi === undefined ? '' : ' (grace)'}`,
+      );
+    console.log(`${as.length} superfluous accidental${as.length === 1 ? '' : 's'}`);
+  }
+}
 
 try {
   if (cmd === 'import') {
@@ -127,37 +161,7 @@ try {
   } else if (cmd === 'check') {
     const s = withSpace(loadScore(must(args.find((a) => !a.startsWith('--')))));
     console.log(`ok: ${s.measures.length} measures, ${s.staves.length} staves`);
-    if (args.includes('--parallels')) {
-      const gs = findParallels(s);
-      for (const g of gs) {
-        const beat = beatOf(g.tick);
-        const voices = voicesOf(g);
-        const maybe = g.level === 'possible' ? ' (possible)' : '';
-        console.log(`${g.number}. m. ${g.mi + 1} beat ${beat}: ${g.kinds.join(' + ')} (${voices})${maybe}`);
-      }
-      console.log(`${gs.length} group${gs.length === 1 ? '' : 's'} of consecutive fifths, octaves or unisons`);
-    }
-    if (args.includes('--clefs')) {
-      const cs = findRedundantClefs(s);
-      for (const c of cs)
-        console.log(
-          `m. ${c.mi + 1} beat ${beatOf(c.tick)}: ${s.staves[c.staff].id} repeats the ${c.clef.sign}${c.clef.line} clef`,
-        );
-      console.log(`${cs.length} redundant clef change${cs.length === 1 ? '' : 's'}`);
-    }
-    if (args.includes('--rests')) {
-      const rs = findUnclearRests(s);
-      for (const r of rs) console.log(`m. ${r.mi + 1} beat ${beatOf(r.tick)}: ${r.ev.staff}.${r.ev.voice} rest`);
-      console.log(`${rs.length} rest${rs.length === 1 ? '' : 's'} hiding the meter`);
-    }
-    if (args.includes('--accidentals')) {
-      const as = findSuperfluousAccidentals(s);
-      for (const a of as)
-        console.log(
-          `m. ${a.mi + 1} beat ${beatOf(a.tick)}: ${a.ev.staff}.${a.ev.voice} ${spelledName(a.pitch)}${a.gi === undefined ? '' : ' (grace)'}`,
-        );
-      console.log(`${as.length} superfluous accidental${as.length === 1 ? '' : 's'}`);
-    }
+    listAnalyses(s);
     if (args.includes('--collisions')) {
       const res = engrave(s, { respectBreaks: true, measureNumbers: s.page.measureNumbers ?? 'system' });
       const cs = findCollisions(res.pages);

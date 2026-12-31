@@ -4,7 +4,7 @@
 import type { Score } from '../model.ts';
 import { flattenVoice, pitchMidi } from '../model.ts';
 import { measureStarts } from '../playback/sequence.ts';
-import type { Ref } from './addr.ts';
+import type { EvAddr, Ref } from './addr.ts';
 import { eventOf, voiceOf } from './addr.ts';
 import { selectedHeads } from './expression.ts';
 
@@ -18,7 +18,8 @@ export function selectedPitches(score: Score, refs: readonly Ref[]): number[] {
   const keys = new Set<number>();
   let from = 0;
   let to = Number.POSITIVE_INFINITY;
-  const add = (r: Extract<Ref, { t: 'ev' | 'grace' }> | ReturnType<typeof selectedHeads>[number], midis: number[]) => {
+  /** Takes in the keys of one note and narrows [from, to), the span in which all notes taken in sound. */
+  const add = (r: EvAddr, midis: number[]) => {
     const voice = voiceOf(score, r);
     const te = voice && flattenVoice(voice)[r.idx];
     if (!(te && midis.length)) return;

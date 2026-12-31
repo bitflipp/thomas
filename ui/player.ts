@@ -85,28 +85,26 @@ try {
   // Storage is unavailable.
 }
 
-oneChannel.subscribe((one) => {
+/** Stores a choice, to be read back at the next start; null forgets it. */
+function remember(key: string, value: string | null): void {
   try {
-    localStorage.setItem('thomas.oneChannel', one ? 'yes' : 'no');
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch {
     // The choice is then not remembered.
   }
+}
+
+oneChannel.subscribe((one) => {
+  remember('thomas.oneChannel', one ? 'yes' : 'no');
 });
 
 auditionSelection.subscribe((on) => {
-  try {
-    localStorage.setItem('thomas.audition', on ? 'yes' : 'no');
-  } catch {
-    // The choice is then not remembered.
-  }
+  remember('thomas.audition', on ? 'yes' : 'no');
 });
 
 midiOut.subscribe((id) => {
-  try {
-    id ? localStorage.setItem('thomas.midiOut', id) : localStorage.removeItem('thomas.midiOut');
-  } catch {
-    // The choice is then not remembered.
-  }
+  remember('thomas.midiOut', id || null);
 });
 
 /** Reads the available MIDI outputs into `midiPorts` and keeps or picks the selected one. */
@@ -190,7 +188,7 @@ async function audition(midis: number[]): Promise<void> {
 /** What was sounded last: the refs and their pitches, so that only a change of either sounds again. */
 let heard = '';
 
-/** Sounds the selection when it, or the pitch of a selected note, changes. */
+// The selection is sounded when it, or the pitch of a selected note, changes.
 effect(() => {
   const on = auditionSelection.value;
   const sel = selection.value;
