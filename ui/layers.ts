@@ -1,5 +1,5 @@
 // Layers: analyses that look at the score and point at places in it (consecutive fifths, octaves and unisons; clef
-// changes that repeat the clef in force).
+// changes that repeat the clef in force; rests that hide the meter).
 //
 // One layer or none is chosen in the toolbar's Layers menu (`activeLayer`; the layers are independent analyses, and
 // one at a time lets them share colors). The chosen layer contributes `Finding`s: places in the score with
@@ -16,6 +16,7 @@ import { computed, signal } from '@preact/signals';
 
 import { findRedundantClefs } from '../src/analysis/clefs.ts';
 import { findParallels } from '../src/analysis/parallels.ts';
+import { findUnclearRests } from '../src/analysis/rests.ts';
 import type { Ref } from '../src/editor/addr.ts';
 import { eventOf, refKey } from '../src/editor/addr.ts';
 import { headCenter } from '../src/editor/hit.ts';
@@ -81,6 +82,20 @@ const clefFindings = computed<Finding[]>(() => {
   }));
 });
 
+const restsOn = computed(() => activeLayer.value === 'rests');
+
+/** The rests that are no unit of the meter, as warnings on the rests. */
+const restFindings = computed<Finding[]>(() => {
+  if (!restsOn.value) return [];
+  return findUnclearRests(score.value).map((r) => ({
+    mi: r.mi,
+    tick: r.tick,
+    refs: [{ t: 'ev' as const, ...r.ev }],
+    shapes: [],
+    severity: 'warn' as const,
+  }));
+});
+
 /** Whether the Layers menu is open. */
 export const layersOpen = signal(false);
 
@@ -100,6 +115,13 @@ export const layers: Layer[] = [
     on: clefsOn,
     findings: clefFindings,
   },
+  {
+    id: 'rests',
+    label: 'Rests',
+    title: 'Rests that hide the meter',
+    on: restsOn,
+    findings: restFindings,
+  },
 ];
 
 /** The findings of all layers that are on, in score order. */
@@ -118,7 +140,7 @@ type Paint = keyof typeof LAYER_COLORS;
 
 const RANK: Record<Paint, number> = { error: 2, warn: 1 };
 
-/** The notes the layers paint, as `refKey`s with their color: the heads, and the events whose heads are all painted alike or by a finding (which are drawn whole, stem and flags too). */
+/** The notes the layers paint, as `refKey`s with their color: the heads, and the events (rests, and notes whose heads are all painted alike) (which are drawn whole, stem and flags too). */
 export const layerNotes = computed(() => {
   const paint = new Map<string, Paint>();
   const put = (k: string, p: Paint) => {
@@ -137,6 +159,7 @@ export const layerNotes = computed(() => {
     if (seen.has(evKey)) continue;
     seen.add(evKey);
     const e = eventOf(sc, f);
+    if (e?.kind === 'rest') wholeEvents.set(evKey, LAYER_COLORS[must(paint.get(evKey))]);
     if (e?.kind !== 'note') continue;
     const ps = e.pitches.map((_, pi) => paint.get(refKey({ ...f, pi })));
     if (ps.some((p) => !p)) continue;
